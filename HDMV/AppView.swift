@@ -1,4 +1,5 @@
 import SwiftUI
+import HDMVCore
 
 struct AppView: View {
     @EnvironmentObject var settings: SettingsStore

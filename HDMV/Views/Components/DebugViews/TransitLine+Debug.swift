@@ -1,4 +1,5 @@
 import SwiftUI
+import HDMVCore
 
 extension TransitLine: DebugViewable {
     var debugView: some View {

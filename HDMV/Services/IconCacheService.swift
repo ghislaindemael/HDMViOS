@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import HDMVCore
 
 actor IconCacheService {
     static let shared = IconCacheService()

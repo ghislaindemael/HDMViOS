@@ -1,4 +1,5 @@
 import SwiftUI
+import HDMVCore
 
 struct LifeEventTypesPage: View {
     @Environment(\.modelContext) private var modelContext

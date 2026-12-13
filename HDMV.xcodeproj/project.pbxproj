@@ -17,6 +17,7 @@
 		158A5A992DF749F000D003C2 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 158A5A982DF749F000D003C2 /* Supabase */; };
 		158A5A9C2DF74A7400D003C2 /* KeychainAccess in Frameworks */ = {isa = PBXBuildFile; productRef = 158A5A9B2DF74A7400D003C2 /* KeychainAccess */; };
 		A100000C0000000000000001 /* HDMVWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000040000000000000001 /* HDMVWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B10000030000000000000001 /* HDMVCore in Frameworks */ = {isa = PBXBuildFile; productRef = B10000020000000000000001 /* HDMVCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -106,6 +107,7 @@
 				158A5A962DF7495800D003C2 /* Storage in Frameworks */,
 				158A5A942DF7495800D003C2 /* Realtime in Frameworks */,
 				15183DED2E96EF18001CFCF9 /* CoreGPX in Frameworks */,
+				B10000030000000000000001 /* HDMVCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -179,6 +181,7 @@
 				158A5A9B2DF74A7400D003C2 /* KeychainAccess */,
 				15183DEC2E96EF18001CFCF9 /* CoreGPX */,
 				1568311D2FD217FB0058DA8E /* SVGView */,
+				B10000020000000000000001 /* HDMVCore */,
 			);
 			productName = HDMV;
 			productReference = 15635EB22DF62DA900DE97E5 /* HDMV.app */;
@@ -237,6 +240,7 @@
 				158A5A9A2DF74A7400D003C2 /* XCRemoteSwiftPackageReference "KeychainAccess" */,
 				15183DEB2E96EF18001CFCF9 /* XCRemoteSwiftPackageReference "CoreGPX" */,
 				1568311C2FD217FB0058DA8E /* XCRemoteSwiftPackageReference "SVGView" */,
+				B10000010000000000000001 /* XCLocalSwiftPackageReference "../HDMVCore" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 15635EB32DF62DA900DE97E5 /* Products */;
@@ -581,6 +585,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		B10000010000000000000001 /* XCLocalSwiftPackageReference "../HDMVCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../HDMVCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		15183DEB2E96EF18001CFCF9 /* XCRemoteSwiftPackageReference "CoreGPX" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -661,6 +672,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 158A5A9A2DF74A7400D003C2 /* XCRemoteSwiftPackageReference "KeychainAccess" */;
 			productName = KeychainAccess;
+		};
+		B10000020000000000000001 /* HDMVCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B10000010000000000000001 /* XCLocalSwiftPackageReference "../HDMVCore" */;
+			productName = HDMVCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 /// A shared object to coordinate navigation between different parts of the app.
 class AppNavigator: ObservableObject {

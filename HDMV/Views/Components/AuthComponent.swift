@@ -7,6 +7,7 @@
 
 
 import SwiftUI
+import HDMVCore
 
 struct AuthComponent: View {
     @State private var email: String = ""

@@ -1,4 +1,5 @@
 import SwiftUI
+import HDMVCore
 
 struct FoodDetailsEditView: View {
     @Binding var metadata: LogDetails?

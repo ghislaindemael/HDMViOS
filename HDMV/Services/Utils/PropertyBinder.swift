@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import HDMVCore
 import Combine
 
 /// A generic helper class that subscribes to a publisher and assigns its

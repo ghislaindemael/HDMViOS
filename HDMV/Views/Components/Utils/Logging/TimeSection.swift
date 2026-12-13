@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct TimeSection<Editor: TimeBound>: View {
     @Binding var editor: Editor

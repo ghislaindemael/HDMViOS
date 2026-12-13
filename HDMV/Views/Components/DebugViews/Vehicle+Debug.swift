@@ -1,4 +1,5 @@
 import SwiftUI
+import HDMVCore
 
 extension Vehicle: DebugViewable {
     var debugView: some View {

@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct GenericFilterControlView<CustomContent: View>: View {
     @Binding var filterMode: TimelineFilterMode

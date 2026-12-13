@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct SlidingTabBar: View {
     @Binding var selectedTab: Tab

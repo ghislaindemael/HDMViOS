@@ -1,4 +1,5 @@
 import SwiftUI
+import HDMVCore
 import SwiftData
 
 struct PeoplePage: View {

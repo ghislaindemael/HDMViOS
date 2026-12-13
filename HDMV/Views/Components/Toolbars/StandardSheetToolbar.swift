@@ -7,6 +7,7 @@
 
 
 import SwiftUI
+import HDMVCore
 
 struct StandardSheetToolbar: ViewModifier {
     @Environment(\.dismiss) private var dismiss

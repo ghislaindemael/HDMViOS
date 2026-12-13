@@ -7,6 +7,7 @@
 
 
 import SwiftUI
+import HDMVCore
 
 struct PersonRowView: View {
     @Bindable var person: Person

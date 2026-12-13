@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct CatalogueRowControlsView<Model: CatalogueModel>: View {
     let model: Model

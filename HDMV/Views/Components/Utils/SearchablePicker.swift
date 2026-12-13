@@ -7,6 +7,7 @@
 
 
 import SwiftUI
+import HDMVCore
 
 struct SearchablePicker<T: Identifiable & Hashable>: View where T: CustomStringConvertible {
     let title: String

@@ -1,4 +1,5 @@
 import SwiftUI
+import HDMVCore
 
 extension LifeEvent: DebugViewable {
     var debugView: some View {

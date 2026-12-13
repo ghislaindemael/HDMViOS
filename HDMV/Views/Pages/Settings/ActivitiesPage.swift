@@ -1,4 +1,5 @@
 import SwiftUI
+import HDMVCore
 
 struct ActivitiesPage: View {
     @Environment(\.modelContext) private var modelContext

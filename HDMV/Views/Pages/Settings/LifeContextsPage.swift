@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct LifeContextsPage: View {
     @Environment(\.modelContext) private var modelContext

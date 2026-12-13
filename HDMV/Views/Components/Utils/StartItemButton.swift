@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 /// A reusable button with a specific style and a "disappear on tap" animation.
 struct StartItemButton: View {

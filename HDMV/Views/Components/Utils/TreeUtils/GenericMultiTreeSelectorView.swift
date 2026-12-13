@@ -7,6 +7,7 @@
 
 
 import SwiftUI
+import HDMVCore
 
 struct GenericMultiTreeSelectorView<T: TreeSelectable & SyncableModel>: View {
     @Environment(\.dismiss) private var dismiss

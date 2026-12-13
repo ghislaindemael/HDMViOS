@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 extension Binding {
     init?(unwrap binding: Binding<Value?>) {
