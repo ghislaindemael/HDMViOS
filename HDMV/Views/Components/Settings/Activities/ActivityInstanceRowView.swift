@@ -50,14 +50,14 @@ struct ActivityInstanceRowView: View {
                     IconView(
                         iconString: overridingOption?.icon ?? instance.activity?.icon ?? "questionmark.circle",
                         size: 30,
-                        tint: instance.activity == nil ? .red : .primary,
+                        tint: (instance.activity == nil || instance.activity?.isTodo == true) ? .red : .primary,
                     )
                     
                     VStack(alignment: .leading) {
                         Text(overridingOption?.label ?? instance.activity?.name ?? "Unassigned")
                             .font(.headline)
                             .fontWeight(.semibold)
-                            .foregroundStyle(instance.activity != nil ? Color.primary : Color.red)
+                            .foregroundStyle((instance.activity == nil || instance.activity?.isTodo == true) ? Color.red : Color.primary)
                         DateRangeDisplayView(
                             startDate: instance.timeStart,
                             endDate: instance.timeEnd,

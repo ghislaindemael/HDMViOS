@@ -67,7 +67,7 @@ struct InteractionDetailSheet: View {
                     Text("People")
                     Spacer()
                     Text(viewModel.editor.persons.formattedNames())
-                        .foregroundStyle(viewModel.editor.persons.isEmpty ? .red : .secondary)
+                        .foregroundStyle((viewModel.editor.persons.isEmpty || viewModel.editor.persons.contains(where: { $0.isTodo })) ? .red : .secondary)
                         .lineLimit(1)
                 }
             }

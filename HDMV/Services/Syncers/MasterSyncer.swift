@@ -18,8 +18,10 @@ class MasterSyncer {
     private let quoteSyncer: QuoteSyncer
     private let transactionSyncer: TransactionSyncer
     private let agendaEntrySyncer: AgendaEntrySyncer
+    private let modelContext: ModelContext
 
     init(modelContext: ModelContext) {
+        self.modelContext = modelContext
         self.activityInstanceSyncer = ActivityInstanceSyncer(modelContext: modelContext)
         self.tripSyncer = TripSyncer(modelContext: modelContext)
         self.interactionSyncer = InteractionSyncer(modelContext: modelContext)
@@ -99,8 +101,10 @@ class MasterSyncer {
         Self.isPushInFlight = true
         defer { Self.isPushInFlight = false }
         
+        PlaceholderAssigner.assign(in: modelContext)
+
         do {
-            _ = try await activityInstanceSyncer.pushChanges()            
+            _ = try await activityInstanceSyncer.pushChanges()
             _ = try await tripSyncer.pushChanges()
             _ = try await interactionSyncer.pushChanges()
             _ = try await lifeEventSyncer.pushChanges()

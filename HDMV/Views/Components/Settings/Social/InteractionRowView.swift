@@ -45,7 +45,7 @@ struct InteractionRowView: View {
             HStack {
                 Label(interaction.persons.formattedNames(), systemImage: interaction.persons.count > 1 ? "person.2.fill" : "person.fill")
                     .font(.headline)
-                    .foregroundStyle(interaction.persons.isEmpty ? .red : .primary)
+                    .foregroundStyle((interaction.persons.isEmpty || interaction.persons.contains(where: { $0.isTodo })) ? .red : .primary)
                 Spacer()
                 SyncStatusIndicator(status: interaction.syncStatus)
             }
