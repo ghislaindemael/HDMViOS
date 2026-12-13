@@ -1,4 +1,5 @@
 import SwiftUI
+import HDMVCore
 
 extension Place: DebugViewable {
     var debugView: some View {

@@ -6,38 +6,14 @@
 //
 
 import SwiftUI
+import HDMVCore
 import SwiftData
+import UIKit
 
 @main
 struct HDMVApp: App {
     static var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            Activity.self,
-            ActivityInstance.self,
-            AgendaEntry.self,
-            Country.self,
-            City.self,
-            LifeEvent.self,
-            Path.self,
-            Place.self,
-            PlaceType.self,
-            Person.self,
-            Interaction.self,
-            Trip.self,
-            Vehicle.self,
-            Transaction.self,
-            TransactionType.self,
-            VaultTask.self,
-            LifeContext.self,
-            DataMediaItem.self,
-            Quote.self,
-            DataLogOption.self,
-            DataLogOptionMapping.self,
-            DataFoodItem.self,
-            DataFoodOption.self,
-            DataFoodOptionMapping.self,
-            DataFoodRecipe.self
-        ])
+        let schema = HDMVSchema.schema
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
         do {
@@ -54,6 +30,25 @@ struct HDMVApp: App {
     @StateObject private var vaultService = VaultImportService.shared
 
     init() {
+        SyncEventBus.sink = ToastManager.shared
+        AutoPushService.shared.backgroundTaskRunner = { name, work in
+            var backgroundTaskId: UIBackgroundTaskIdentifier = .invalid
+            backgroundTaskId = UIApplication.shared.beginBackgroundTask(withName: name) {
+                if backgroundTaskId != .invalid {
+                    UIApplication.shared.endBackgroundTask(backgroundTaskId)
+                    backgroundTaskId = .invalid
+                }
+            }
+            defer {
+                if backgroundTaskId != .invalid {
+                    UIApplication.shared.endBackgroundTask(backgroundTaskId)
+                }
+            }
+            await work()
+        }
+        Trip.onOngoingTripCreated = { context in
+            await TripLiveActivityService.shared.syncWithOngoingTrip(in: context)
+        }
         TripLiveActivityCoordinator.shared.onStopTrip = {
             await TripLiveActivityService.shared.stopOngoingTrip(in: HDMVApp.sharedModelContainer)
         }

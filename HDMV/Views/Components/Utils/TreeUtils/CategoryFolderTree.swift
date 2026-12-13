@@ -4,41 +4,7 @@
 //
 
 import SwiftUI
-
-// MARK: - Path Utilities
-
-enum CategoryPathUtils {
-    
-    /// Splits a raw category string like `"Folder1 / Folder2"` into clean path segments `["Folder1", "Folder2"]`.
-    static func parseSegments(_ rawCategory: String?) -> [String] {
-        guard let raw = rawCategory else { return [] }
-        return raw
-            .split(separator: "/")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-    }
-    
-    /// Normalizes a raw category path into `"Folder1/Folder2"` or returns `nil` if empty.
-    static func normalize(_ rawCategory: String?) -> String? {
-        let segments = parseSegments(rawCategory)
-        return segments.isEmpty ? nil : segments.joined(separator: "/")
-    }
-    
-    /// Collects all unique normalized category paths and intermediate folder prefixes for quick-pick suggestions.
-    static func allPathPrefixes(from categories: [String?]) -> [String] {
-        var prefixes = Set<String>()
-        for raw in categories {
-            let segments = parseSegments(raw)
-            guard !segments.isEmpty else { continue }
-            var current: [String] = []
-            for segment in segments {
-                current.append(segment)
-                prefixes.insert(current.joined(separator: "/"))
-            }
-        }
-        return prefixes.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-    }
-}
+import HDMVCore
 
 // MARK: - Tree Model
 

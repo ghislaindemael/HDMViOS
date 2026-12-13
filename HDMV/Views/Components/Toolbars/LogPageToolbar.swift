@@ -1,4 +1,5 @@
 import SwiftUI
+import HDMVCore
 
 struct LogPageToolbar<LeadingContent: View, TrailingContent: View>: ViewModifier {
     let refreshAction: () async -> Void

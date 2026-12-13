@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 extension LifeContext: DebugViewable {
     var debugView: some View {

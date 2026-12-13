@@ -7,6 +7,7 @@
 
 
 import SwiftUI
+import HDMVCore
 
 struct SyncStatusIndicator: View {
     let status: SyncStatus

@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct TransitLineSelector: View {
     let transitLine: TransitLine?

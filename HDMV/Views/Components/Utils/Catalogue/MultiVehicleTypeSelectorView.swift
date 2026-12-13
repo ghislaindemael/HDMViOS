@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct MultiVehicleTypeSelectorView: View {
     @Binding var selectedSlugs: [String]

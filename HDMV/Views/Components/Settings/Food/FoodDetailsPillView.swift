@@ -1,4 +1,5 @@
 import SwiftUI
+import HDMVCore
 
 struct FoodDetailsPillView: View {
     let foodDetails: FoodDetails?

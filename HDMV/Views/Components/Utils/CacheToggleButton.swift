@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct CacheToggleButton<Model: CachableObject>: View {
     var model: Model

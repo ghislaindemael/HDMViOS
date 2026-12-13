@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct TestPage: View {
     var body: some View {

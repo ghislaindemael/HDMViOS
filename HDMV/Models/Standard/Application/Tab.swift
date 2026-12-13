@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 /// An enum representing the main tabs of the app for type-safe navigation.
 enum Tab: CaseIterable {

@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct IconCacheManagerView: View {
     @State private var cachedFiles: [String] = []

@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 protocol DebugViewable {
     associatedtype DebugView: View

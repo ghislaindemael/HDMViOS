@@ -7,6 +7,7 @@
 
 
 import SwiftUI
+import HDMVCore
 
 struct PathMetricsEditSheet: View {
     @Environment(\.dismiss) private var dismiss

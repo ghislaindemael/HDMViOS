@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 import SwiftData
 
 struct MyInteractionsPage: View {

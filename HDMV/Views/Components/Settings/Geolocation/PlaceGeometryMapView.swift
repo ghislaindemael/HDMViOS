@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 import MapKit
 
 struct PlaceGeometryMapView: View {

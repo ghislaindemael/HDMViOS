@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct UnsettableView<Content: View>: View {
     let isUnset: Bool

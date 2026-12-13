@@ -1,9 +1,21 @@
 import SwiftUI
+import HDMVCore
 import Combine
 
 @MainActor
-final class ToastManager: ObservableObject {
+final class ToastManager: ObservableObject, SyncEventSink {
     static let shared = ToastManager()
+
+    func handle(_ event: SyncEvent) {
+        switch event {
+        case .noInternet:
+            showToast(message: "No Internet Connection", systemImage: "wifi.exclamationmark", color: .orange)
+        case .syncFailed:
+            showToast(message: "Sync Failed", systemImage: "xmark.icloud", color: .red)
+        case .pushFailed:
+            showToast(message: "Push Failed", systemImage: "arrow.up.icloud", color: .red)
+        }
+    }
     
     @Published var isShowing = false
     @Published var message: String = ""

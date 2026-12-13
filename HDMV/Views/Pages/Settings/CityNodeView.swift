@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct CityNodeView: View {
     let city: City

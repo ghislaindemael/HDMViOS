@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 enum OCRViewMode: String, CaseIterable, Identifiable {
     case highlighter = "Highlight"

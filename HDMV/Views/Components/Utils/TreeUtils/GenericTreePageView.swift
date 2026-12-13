@@ -7,6 +7,7 @@
 
 
 import SwiftUI
+import HDMVCore
 
 struct GenericTreePageView<T: TreeSelectable & Identifiable, RowView: View, SheetView: View>: View {
     let title: String

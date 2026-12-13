@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import HDMVCore
 import CoreLocation
 
 /// Zero-dependency binary Garmin/Strava/Wahoo `.fit` parser returning `ParsedGPXData`

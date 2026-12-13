@@ -14,6 +14,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct VehicleRow: View {
     @Bindable var vehicle: Vehicle

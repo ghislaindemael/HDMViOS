@@ -7,6 +7,7 @@
 
 
 import HealthKit
+import HDMVCore
 import SwiftData
 
 extension Trip {

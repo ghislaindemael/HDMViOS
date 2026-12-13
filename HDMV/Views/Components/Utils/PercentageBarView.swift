@@ -5,6 +5,7 @@
 //  Created by Ghislain Demael on 29.06.2025.
 //
 import SwiftUI
+import HDMVCore
 
 struct PercentageBarView: View {
     let percentage: Double  // 0...100

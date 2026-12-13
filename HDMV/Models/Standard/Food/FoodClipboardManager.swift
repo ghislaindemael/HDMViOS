@@ -1,4 +1,5 @@
 import Foundation
+import HDMVCore
 import UIKit
 
 struct FoodClipboardManager {

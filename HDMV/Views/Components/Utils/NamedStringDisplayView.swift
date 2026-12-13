@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct NamedStringDisplayView: View {
     let name: String

@@ -1,4 +1,5 @@
 import SwiftUI
+import HDMVCore
 
 struct SettingsPage: View {
     @ObservedObject private var auth = SupabaseService.shared

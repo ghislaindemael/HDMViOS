@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 
 struct TimeZoneBadgeView: View {
     let badge: String

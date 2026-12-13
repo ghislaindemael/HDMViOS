@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import HDMVCore
 import SwiftData
 
 /// Lightweight sheet triggered by long-pressing the "Place" header to record

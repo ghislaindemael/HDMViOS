@@ -1,4 +1,5 @@
 import Foundation
+import HDMVCore
 import SwiftUI
 import SwiftData
 
