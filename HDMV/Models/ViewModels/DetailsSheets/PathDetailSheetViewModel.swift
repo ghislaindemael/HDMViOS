@@ -64,8 +64,12 @@ class PathDetailSheetViewModel: BaseDetailSheetViewModel<Path, PathEditor>{
                         return
                     }
                     
-                    guard let gpxData = gpxParser.parse(url: destURL) else {
-                        errorMessage = "Failed to parse GPX file."; return
+                    let isFit = destURL.pathExtension.lowercased() == "fit"
+                    let parsedTrack = isFit
+                        ? FITParserService.shared.parse(url: destURL)
+                        : gpxParser.parse(url: destURL)
+                    guard let gpxData = parsedTrack else {
+                        errorMessage = "Failed to parse \(isFit ? "FIT" : "GPX") file."; return
                     }
                     editor.metrics = gpxData.metrics
                     editor.geojson_track = gpxData.geojsonCoordinates

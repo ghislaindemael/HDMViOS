@@ -98,7 +98,7 @@ struct PathDetailSheet: View {
             }
             .fileImporter(
                 isPresented: $isShowingGpxFileImporter,
-                allowedContentTypes: [.gpx],
+                allowedContentTypes: [.gpx, .fit],
                 onCompletion: viewModel.handleFileImport
             )
             .sheet(isPresented: $isShowingTrackMap) {
@@ -139,7 +139,7 @@ struct PathDetailSheet: View {
             }
             
             Button(action: { isShowingGpxFileImporter = true }) {
-                Label("Import GPX", systemImage: "square.and.arrow.up.circle.fill")
+                Label("Import GPX / FIT", systemImage: "square.and.arrow.up.circle.fill")
             }
         }
     }

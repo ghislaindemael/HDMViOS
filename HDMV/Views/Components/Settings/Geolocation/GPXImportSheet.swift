@@ -46,6 +46,10 @@ struct GPXImportSheet: View {
     @State private var selectedActivity: ActivityInstance?
     @State private var selectedPath: Path?
     
+    private var fileFormatLabel: String {
+        fileURL.pathExtension.lowercased() == "fit" ? "FIT" : "GPX"
+    }
+    
     var body: some View {
         NavigationStack {
             List {
@@ -59,7 +63,7 @@ struct GPXImportSheet: View {
                     Text(error)
                         .foregroundStyle(.red)
                 } else {
-                    ProgressView("Analyzing GPX...")
+                    ProgressView("Analyzing \(fileFormatLabel)...")
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
             }
@@ -90,7 +94,7 @@ struct GPXImportSheet: View {
                     .font(.system(size: 60))
                     .foregroundStyle(.blue)
                 
-                Text("GPX Route Found")
+                Text("\(fileFormatLabel) Route Found")
                     .font(.title2).bold()
             }
             .frame(maxWidth: .infinity)
@@ -311,7 +315,12 @@ struct GPXImportSheet: View {
     }
     
     private func parseFile() {
-        if let data = GPXParserService().parse(url: fileURL) {
+        let isFit = fileURL.pathExtension.lowercased() == "fit"
+        let parsed = isFit
+            ? FITParserService.shared.parse(url: fileURL)
+            : GPXParserService.shared.parse(url: fileURL)
+        
+        if let data = parsed {
             self.parsedData = data
             self.newPathName = "Route: " + data.timeStart.formatted(date: .abbreviated, time: .omitted)
             
@@ -321,7 +330,7 @@ struct GPXImportSheet: View {
                 await syncLogsForGPXWindow(data: data)
             }
         } else {
-            self.errorMessage = "Could not parse this GPX file."
+            self.errorMessage = "Could not parse this \(fileFormatLabel) file."
         }
     }
     
@@ -473,7 +482,8 @@ struct GPXImportSheet: View {
                 recordType = intent == .newTrip ? "trip" : "path"
         }
         
-        let storagePath = "linked_files/\(datePrefix)_\(recordType)_\(recordId).gpx"
+        let ext = fileURL.pathExtension.lowercased().isEmpty ? "gpx" : fileURL.pathExtension.lowercased()
+        let storagePath = "linked_files/\(datePrefix)_\(recordType)_\(recordId).\(ext)"
         
         try await client.storage.from("vault").upload(
             storagePath,
