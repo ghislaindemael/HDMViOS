@@ -12,8 +12,8 @@ import SwiftData
 class ActivitiesPageViewModel: BasePageViewModel {
     
     private var activitySyncer: ActivitySyncer?
-    private var optionSyncer: DataActivityOptionSyncer?
-    private var mappingSyncer: DataActivityOptionMappingSyncer?
+    private var optionSyncer: DataLogOptionSyncer?
+    private var mappingSyncer: DataLogOptionMappingSyncer?
     
     @Published var activities: [Activity] = []
     
@@ -27,8 +27,8 @@ class ActivitiesPageViewModel: BasePageViewModel {
     override func setup(modelContext: ModelContext) {
         self.modelContext = modelContext
         self.activitySyncer = ActivitySyncer(modelContext: modelContext)
-        self.optionSyncer = DataActivityOptionSyncer(modelContext: modelContext)
-        self.mappingSyncer = DataActivityOptionMappingSyncer(modelContext: modelContext)
+        self.optionSyncer = DataLogOptionSyncer(modelContext: modelContext)
+        self.mappingSyncer = DataLogOptionMappingSyncer(modelContext: modelContext)
         fetchFromCache()
     }
     
@@ -68,6 +68,14 @@ class ActivitiesPageViewModel: BasePageViewModel {
         }
     }
     
+    func fetchArchivedFromServer() async {
+        await executeFetchArchived(refreshAction: refreshFromServer)
+    }
+    
+    func purgeArchivedFromCache() {
+        executePurgeArchived(type: Activity.self, context: modelContext, fetchAction: fetchFromCache)
+    }
+    
     func uploadLocalChanges() async {
         isLoading = true
         defer { isLoading = false }
@@ -89,15 +97,25 @@ class ActivitiesPageViewModel: BasePageViewModel {
     // MARK: User Actions
     
     func createActivity() {
+        if super.createPlaceholderIfNeeded(
+            factory: { Activity(cache: true, syncStatus: .unsynced) },
+            sortDescriptors: [SortDescriptor(\.name)]
+        ) != nil {
+            fetchFromCache()
+        }
+    }
+    
+    func deleteActivity(_ activity: Activity) {
         guard let context = modelContext else { return }
-        let newActivity = Activity(syncStatus: .unsynced)
+        context.delete(activity)
         
-        context.insert(newActivity)
-        activities.append(newActivity)
+        // Remove from root array if it's a root activity
+        activities.removeAll { $0.id == activity.id }
+        
         do {
             try context.save()
         } catch {
-            print("Failed to create Activity: \(error)")
+            print("Failed to delete Activity: \(error)")
         }
     }
     

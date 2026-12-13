@@ -13,7 +13,7 @@ class VehiclesPageViewModel: BasePageViewModel {
     
     private var vehicleSyncer: VehicleSyncer?
     
-    @Published private var vehicles: [Vehicle] = []
+    @Published var vehicles: [Vehicle] = []
     @Published var filteredVehicles: [Vehicle] = []
     @Published var selectedType: VehicleType? = .car
     
@@ -27,7 +27,7 @@ class VehiclesPageViewModel: BasePageViewModel {
     
     // MARK: - Data Loading and Caching
     
-    private func fetchFromCache() {
+    func fetchFromCache() {
         guard let context = modelContext else { return }
         
         do {
@@ -52,6 +52,14 @@ class VehiclesPageViewModel: BasePageViewModel {
         } catch {
             print("Failed to refresh data from server: \(error)")
         }
+    }
+    
+    func fetchArchivedFromServer() async {
+        await executeFetchArchived(refreshAction: refreshFromServer)
+    }
+    
+    func purgeArchivedFromCache() {
+        executePurgeArchived(type: Vehicle.self, context: modelContext, fetchAction: fetchFromCache)
     }
     
     func uploadLocalChanges() async {
@@ -81,17 +89,31 @@ class VehiclesPageViewModel: BasePageViewModel {
     // MARK: - User Actions
     
     func createVehicle() {
-        guard let context = modelContext, let type = selectedType else { return }
-
-        let newVehicle = Vehicle(type: type, syncStatus: .unsynced)
-        context.insert(newVehicle)
-        vehicles.append(newVehicle)
-        filteredVehicles.append(newVehicle)
-        
+        let sortDescriptors: [SortDescriptor<Vehicle>] = [SortDescriptor(\.name)]
+        if let updatedVehicles = super.createPlaceholderIfNeeded(
+            factory: {
+                Vehicle(
+                    type: selectedType ?? .unset,
+                    cache: true,
+                    syncStatus: .unsynced
+                )
+            },
+            sortDescriptors: sortDescriptors
+        ) {
+            self.vehicles = updatedVehicles
+            refreshFilteredVehicles()
+        }
+    }
+    
+    func deleteVehicle(_ vehicle: Vehicle) {
+        guard let context = modelContext else { return }
+        context.delete(vehicle)
+        vehicles.removeAll { $0.id == vehicle.id }
+        refreshFilteredVehicles()
         do {
             try context.save()
         } catch {
-            print("Failed to create Vehicle: \(error)")
+            print("Failed to delete Vehicle: \(error)")
         }
     }
     

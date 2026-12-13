@@ -16,25 +16,58 @@ struct PlaceRowView: View {
 
     
     var body: some View {
-        VStack{
+        VStack {
             HStack {
-                Text(place.name)
-                    .bold(place.name == "Unset")
-                    .foregroundStyle(place.name == "Unset" ? .red : .primary)
-                Spacer()
-                if let onFav = onFavoriteToggle {
-                    Button {
-                        onFav(place)
-                    } label: {
-                        Image(systemName: place.isFavorite ? "star.fill" : "star")
-                            .foregroundColor(place.isFavorite ? .yellow : .gray)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        if let icon = place.placeType?.icon, !icon.isEmpty {
+                            IconView(iconString: icon, size: 16)
+                        }
+                        UnsettableTextView(
+                            text: place.name,
+                            font: .body,
+                            isItalicized: place.archived
+                        )
                     }
-                    .buttonStyle(.plain)
+                    if let address = place.address, !address.isEmpty {
+                        Text(address)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    HStack(spacing: 6) {
+                        if place.isVirtual {
+                            Text("Virtual")
+                                .font(.caption2)
+                                .fontWeight(.medium)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.blue.opacity(0.12))
+                                .foregroundStyle(.blue)
+                                .clipShape(Capsule())
+                        }
+                        if let geom = place.decodedOptions?.geometry {
+                            HStack(spacing: 3) {
+                                Image(systemName: geom.iconName)
+                                Text(geom.typeTitle)
+                            }
+                            .font(.caption2)
+                            .fontWeight(.medium)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.secondary.opacity(0.12))
+                            .foregroundStyle(.secondary)
+                            .clipShape(Capsule())
+                        }
+                    }
                 }
-                CacheToggleButton(model: place) { p in
-                    onCacheToggle(p)
-                }
-                SyncStatusIndicator(status: place.syncStatus)
+                Spacer()
+                CatalogueRowControlsView(
+                    model: place,
+                    isFavorite: place.isFavorite,
+                    onFavoriteToggle: onFavoriteToggle,
+                    onToggle: onCacheToggle
+                )
             }
         }
     }

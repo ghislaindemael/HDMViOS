@@ -44,7 +44,7 @@ struct MyActivitiesPage: View {
                     refreshAction: { await viewModel.syncWithServer() },
                     syncAction: { await viewModel.uploadLocalChanges() },
                     onAdd: { viewModel.createActivityInstance() },
-                    showTrailingOptions: viewModel.filterMode == .byDate,
+                    showTrailingOptions: viewModel.filterMode == .daily,
                     leadingOptions: {
                         Section("Integrations") {
                             Button(action: { showingImporter = true }) {
@@ -72,7 +72,24 @@ struct MyActivitiesPage: View {
     // MARK: - View Components (Sheets & Observers attached here to split compile time)
     private var mainListView: some View {
         VStack(spacing: 12) {
-            FilterControlView(viewModel: viewModel)
+            GenericFilterControlView(
+                filterMode: $viewModel.filterMode,
+                filterDate: $viewModel.filterDate,
+                filterStartDate: $viewModel.filterStartDate,
+                filterEndDate: $viewModel.filterEndDate,
+                advancedFilterLabel: "Activity"
+            ) {
+                NavigationLink {
+                    ActivitySelectorView(selectedActivity: $viewModel.filterActivity)
+                } label: {
+                    Text(viewModel.filterActivity?.name ?? "Select one")
+                        .foregroundStyle(.secondary)
+                        .padding(8)
+                        .background(Color(.secondarySystemBackground))
+                        .cornerRadius(8)
+                }
+                .buttonStyle(.plain)
+            }
             
             ScrollView {
                 LazyVStack(spacing: 8) {
@@ -84,6 +101,7 @@ struct MyActivitiesPage: View {
                                 instanceToEdit: $instanceToEdit,
                                 tripToEdit: $tripToEdit,
                                 interactionToEdit: $interactionToEdit,
+                                transactionToEdit: $transactionToEdit,
                                 lifeEventToEdit: $lifeEventToEdit,
                                 quoteToEdit: $quoteToEdit
                             )
@@ -94,7 +112,7 @@ struct MyActivitiesPage: View {
                                 }
                                 .draggable(DraggableLogItem.lifeEvent(lifeEvent.persistentModelID))
                         } else if let quote = item as? Quote {
-                            QuoteRowView(quote: quote)
+                            QuoteRowView(quote: quote, selectedDate: viewModel.filterDate)
                                 .onTapGesture(count: 2) {
                                     quoteToEdit = quote
                                 }
@@ -104,6 +122,7 @@ struct MyActivitiesPage: View {
                 }
             }
             .padding(8)
+            .id(viewModel.scrollResetID)
         }
         .navigationTitle("My Activities")
         .onChange(of: viewModel.filterMode) { viewModel.fetchDailyData() }
@@ -111,9 +130,6 @@ struct MyActivitiesPage: View {
             viewModel.fetchDailyData()
             appNavigator.selectedDate = viewModel.filterDate
         }
-        .onChange(of: viewModel.filterActivity) { viewModel.fetchDailyData() }
-        .onChange(of: viewModel.filterStartDate) { viewModel.fetchDailyData() }
-        .onChange(of: viewModel.filterEndDate) { viewModel.fetchDailyData() }
         
         .sheet(item: $instanceToEdit, onDismiss: { viewModel.fetchDailyData() }) { instance in
             ActivityInstanceDetailSheet(
@@ -133,7 +149,7 @@ struct MyActivitiesPage: View {
                 modelContext: modelContext
             )
         }
-        .sheet(item: $transactionToEdit) { transaction in
+        .sheet(item: $transactionToEdit, onDismiss: { viewModel.fetchDailyData() }) { transaction in
             TransactionDetailSheet(
                 transaction: transaction,
                 modelContext: modelContext
@@ -152,7 +168,7 @@ struct MyActivitiesPage: View {
             )
         }
         .sheet(isPresented: $showingImporter) {
-            WorkoutImportSheet(modelContext: modelContext)
+            WorkoutImportSheet(modelContext: modelContext, initialDate: viewModel.filterDate)
         }
     }
 }

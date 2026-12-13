@@ -7,6 +7,11 @@ struct FoodItemSelectorSheet: View {
     let course: CourseType?
     let onSelect: (ComposedFood) -> Void
     
+    init(course: CourseType? = nil, onSelect: @escaping (ComposedFood) -> Void) {
+        self.course = course
+        self.onSelect = onSelect
+    }
+    
     @State private var searchText = ""
     @State private var selectedTab: Int = 0 // 0: Items, 1: Recipes
     
@@ -87,38 +92,46 @@ struct FoodItemSelectorSheet: View {
     
     @ViewBuilder
     private func itemRow(_ item: DataFoodItem) -> some View {
-        Button(action: {
-            addItem(item)
-        }) {
-            VStack(alignment: .leading) {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(item.name).foregroundColor(.primary)
+                if let details = item.details, !details.isEmpty {
+                    Text(details).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                }
                 if let parent = item.parent {
-                    Text(parent.name).font(.caption).foregroundColor(.secondary)
+                    Text(parent.name).font(.caption2).foregroundStyle(.tertiary)
                 }
             }
+            Spacer()
         }
-        .buttonStyle(.plain)
+        .contentShape(Rectangle()) // Make the whole HStack tappable
+        .onTapGesture {
+            addItem(item)
+        }
     }
     
     @ViewBuilder
     private func recipeRow(_ recipe: DataFoodRecipe) -> some View {
-        Button(action: {
-            applyRecipe(recipe)
-        }) {
+        HStack {
             VStack(alignment: .leading) {
                 Text(recipe.name).foregroundColor(.primary)
                 if let parent = recipe.parent {
                     Text(parent.name).font(.caption).foregroundColor(.secondary)
                 }
             }
+            Spacer()
         }
-        .buttonStyle(.plain)
+        .contentShape(Rectangle()) // Make the whole HStack tappable
+        .onTapGesture {
+            applyRecipe(recipe)
+        }
     }
     
     private func addRawText(_ text: String) {
         let newFood = ComposedFood(
             foodItemRid: nil,
             rawText: text,
+            details: nil,
             course: course,
             options: nil,
             quantity: nil,
@@ -133,10 +146,11 @@ struct FoodItemSelectorSheet: View {
         let newFood = ComposedFood(
             foodItemRid: item.rid,
             rawText: item.name,
+            details: item.details,
             course: course,
             options: nil,
             quantity: nil,
-            unit: FoodUnitType(rawValue: item.baseUnit ?? "") ?? .grams,
+            unit: item.baseUnit ?? "g",
             children: nil
         )
         onSelect(newFood)
@@ -150,6 +164,7 @@ struct FoodItemSelectorSheet: View {
             let newFood = ComposedFood(
                 foodItemRid: nil,
                 rawText: recipe.name,
+                details: nil,
                 course: course,
                 options: nil,
                 quantity: nil,
@@ -162,6 +177,7 @@ struct FoodItemSelectorSheet: View {
             let newFood = ComposedFood(
                 foodItemRid: nil,
                 rawText: recipe.name,
+                details: nil,
                 course: course,
                 options: nil,
                 quantity: nil,

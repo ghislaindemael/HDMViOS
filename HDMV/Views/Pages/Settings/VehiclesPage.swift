@@ -10,28 +10,72 @@ import SwiftData
 
 struct VehiclesPage: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
     @StateObject var viewModel = VehiclesPageViewModel()
     
+    var isSheet: Bool = false
+    
     @State private var vehicleToEdit: Vehicle?
+    @State private var searchText: String = ""
+    
+    private var searchQuery: CatalogueSearchQuery {
+        CatalogueSearchQuery(searchText)
+    }
+    
+    private func isVehicleUnset(_ vehicle: Vehicle) -> Bool {
+        (vehicle.name ?? "").isUnset() || vehicle.typeSlug.isUnset()
+    }
+    
+    private var unsetVehicles: [Vehicle] {
+        viewModel.vehicles.filter { isVehicleUnset($0) }
+    }
+    
+    private var validVehicles: [Vehicle] {
+        if searchQuery.isActive {
+            return viewModel.vehicles.filter { vehicle in
+                !isVehicleUnset(vehicle) && searchQuery.matches(cache: vehicle.cache) { query in
+                    (vehicle.name?.localizedCaseInsensitiveContains(query) ?? false) ||
+                    vehicle.typeSlug.localizedCaseInsensitiveContains(query) ||
+                    (vehicle.city?.name.localizedCaseInsensitiveContains(query) ?? false)
+                }
+            }
+        }
+        return viewModel.filteredVehicles.filter { !isVehicleUnset($0) }
+    }
     
     var body: some View {
         NavigationStack {
             Form {
-                typeFilter
+                if !searchQuery.isActive {
+                    typeFilter
+                }
                 vehiclesList
             }
             .navigationTitle("Vehicles")
+            .catalogueSearchable(text: $searchText, prompt: "Search Vehicles")
             .simpleLogToolbar(
                 refreshAction: { await viewModel.refreshFromServer() },
                 syncAction: { await viewModel.uploadLocalChanges() },
-                onAdd: { viewModel.createVehicle() }
+                onAdd: { viewModel.createVehicle() },
+                fetchArchivedAction: { await viewModel.fetchArchivedFromServer() },
+                purgeArchivedAction: { viewModel.purgeArchivedFromCache() }
             )
+            .toolbar {
+                if isSheet {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+            }
             .onAppear {
                 viewModel.setup(modelContext: modelContext)
             }
-            .onChange(of: viewModel.selectedType) { viewModel.refreshFilteredVehicles()
+            .onChange(of: viewModel.selectedType) {
+                viewModel.refreshFilteredVehicles()
             }
-            .sheet(item: $vehicleToEdit) { vehicle in
+            .sheet(item: $vehicleToEdit, onDismiss: {
+                viewModel.fetchFromCache()
+            }) { vehicle in
                 VehicleDetailSheet(vehicle: vehicle, modelContext: modelContext)
             }
         }
@@ -42,30 +86,58 @@ struct VehiclesPage: View {
             Picker("Vehicle Type", selection: $viewModel.selectedType) {
                 Text("All Types").tag(nil as VehicleType?)
                 ForEach(VehicleType.allCases, id: \.self) { type in
-                    Text(type.label).tag(type as VehicleType?)
+                    type.labelView.tag(type as VehicleType?)
                 }
             }
+            .pickerStyle(.navigationLink)
         }
     }
     
     @ViewBuilder
     private var vehiclesList: some View {
-        Section("Vehicles") {
-            ForEach(viewModel.filteredVehicles) { vehicle in
-                Button(action: {
-                    vehicleToEdit = vehicle
-                }) {
-                    VehicleRowView(vehicle: vehicle) { v in
-                        withAnimation(.snappy) {
-                            viewModel.updateModel(v) { concreteVehicle in
-                                concreteVehicle.cache.toggle()
-                            }
-                        }
+        if !unsetVehicles.isEmpty && !searchQuery.isActive {
+            Section("Needs Configuration / Unset") {
+                ForEach(unsetVehicles) { vehicle in
+                    vehicleRow(vehicle)
+                }
+                .onDelete { offsets in
+                    for index in offsets {
+                        viewModel.deleteVehicle(unsetVehicles[index])
                     }
                 }
-                .buttonStyle(.plain)
             }
         }
+        
+        if !validVehicles.isEmpty {
+            Section(!searchQuery.isActive ? "Vehicles" : "Search Results") {
+                ForEach(validVehicles) { vehicle in
+                    vehicleRow(vehicle)
+                }
+                .onDelete { offsets in
+                    for index in offsets {
+                        viewModel.deleteVehicle(validVehicles[index])
+                    }
+                }
+            }
+        } else if searchQuery.isActive {
+            ContentUnavailableView.search(text: searchText)
+        }
+    }
+    
+    @ViewBuilder
+    private func vehicleRow(_ vehicle: Vehicle) -> some View {
+        Button(action: {
+            vehicleToEdit = vehicle
+        }) {
+            VehicleRowView(vehicle: vehicle) { v in
+                withAnimation(.snappy) {
+                    viewModel.updateModel(v) { concreteVehicle in
+                        concreteVehicle.cache.toggle()
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
     
 }

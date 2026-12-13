@@ -8,61 +8,180 @@
 import SwiftUI
 import SwiftData
 
+struct DynamicOptionItem: Identifiable {
+    var id: String { slug }
+    let slug: String
+    let priority: Int
+    let required: Bool
+    let option: DataLogOption?
+    let layoutNode: ActivityLayoutNode?
+    let replacesActivityName: Bool
+    
+    init(mapping: DataLogOptionMapping) {
+        let opt = mapping.option
+        self.slug = opt?.slug ?? mapping.optionSlug
+        self.priority = mapping.priority
+        self.required = mapping.required
+        self.option = opt
+        self.layoutNode = opt?.config?.layoutNode
+        self.replacesActivityName = opt?.config?.replacesActivityName ?? false
+    }
+    
+    init(option: DataLogOption) {
+        self.slug = option.slug
+        self.priority = option.config?.priority ?? 0
+        self.required = option.config?.required ?? false
+        self.option = option
+        self.layoutNode = option.config?.layoutNode
+        self.replacesActivityName = option.config?.replacesActivityName ?? false
+    }
+}
+
 class DynamicOptionsLayoutEngine {
-    let mappings: [DataActivityOptionMapping]
+    let items: [DynamicOptionItem]
     let decodedOptions: [String: String]?
+    let modelContext: ModelContext?
     var consumedSlugs = Set<String>()
     
-    init(mappings: [DataActivityOptionMapping], decodedOptions: [String: String]?) {
-        self.mappings = mappings
+    lazy var slugsHandledByLayouts: Set<String> = {
+        var slugs = Set<String>()
+        for item in items {
+            if let layout = item.layoutNode {
+                slugs.formUnion(layout.referencedSlugs)
+                slugs.insert(item.slug)
+                if let optSlug = item.option?.slug {
+                    slugs.insert(optSlug)
+                }
+            }
+        }
+        return slugs
+    }()
+    
+    init(items: [DynamicOptionItem], decodedOptions: [String: String]?, modelContext: ModelContext? = nil) {
+        self.items = items
         self.decodedOptions = decodedOptions
+        self.modelContext = modelContext
+    }
+    
+    convenience init(
+        mappings: [DataLogOptionMapping],
+        globalOptions: [DataLogOption] = [],
+        decodedOptions: [String: String]?,
+        modelContext: ModelContext? = nil
+    ) {
+        let mappingItems = mappings.filter({ !$0.isDeleted && !$0.archived }).map { DynamicOptionItem(mapping: $0) }
+        let globalItems = globalOptions.filter({ !$0.archived }).map { DynamicOptionItem(option: $0) }
+        self.init(items: mappingItems + globalItems, decodedOptions: decodedOptions, modelContext: modelContext)
     }
     
     convenience init(instance: ActivityInstance) {
-        self.init(mappings: instance.activity?.optionMappings ?? [], decodedOptions: instance.decodedActivityDetails?.options)
+        self.init(
+            mappings: instance.activity?.optionMappings ?? [],
+            decodedOptions: instance.decodedLogDetails?.options,
+            modelContext: instance.modelContext
+        )
+    }
+    
+    convenience init(transaction: Transaction) {
+        var globals: [DataLogOption] = []
+        if let context = transaction.modelContext {
+            let descriptor = FetchDescriptor<DataLogOption>(
+                predicate: #Predicate<DataLogOption> { !$0.archived }
+            )
+            if let opts = try? context.fetch(descriptor) {
+                globals = opts.filter { $0.config?.isForTransaction == true }
+            }
+        }
+        self.init(
+            mappings: transaction.type?.optionMappings ?? [],
+            globalOptions: globals,
+            decodedOptions: transaction.decodedLogDetails?.options,
+            modelContext: transaction.modelContext
+        )
     }
     
     func renderAll() -> AnyView {
-        let activeMappings = mappings
-            .filter({ !$0.isDeleted })
-            .sorted(by: { $0.priority < $1.priority })
+        var activeItems = [DynamicOptionItem]()
+        var seenSlugs = Set<String>()
+        var seenIds = Set<PersistentIdentifier>()
         
-        if activeMappings.isEmpty {
-            return AnyView(EmptyView())
+        for item in items.sorted(by: { $0.priority < $1.priority }) {
+            let opt = item.option ?? getOption(for: item.slug)
+            let primarySlug = opt?.slug ?? item.slug
+            guard primarySlug.isNotUnset() && primarySlug != "!unset" && !primarySlug.isEmpty else {
+                continue
+            }
+            if let opt = opt {
+                if seenIds.contains(opt.persistentModelID) { continue }
+                seenIds.insert(opt.persistentModelID)
+            }
+            
+            if seenSlugs.contains(primarySlug) { continue }
+            seenSlugs.insert(primarySlug)
+            if !item.slug.isEmpty {
+                seenSlugs.insert(item.slug)
+            }
+            activeItems.append(item)
         }
         
         var views = [AnyView]()
         
         // Consume any slug that replaces the activity name so it doesn't draw a pill
-        for mapping in activeMappings {
-            if mapping.option?.config?.replacesActivityName == true {
-                consumedSlugs.insert(mapping.optionSlug)
+        for item in activeItems {
+            let effectiveSlug = item.option?.slug ?? item.slug
+            if item.replacesActivityName {
+                markConsumed(slug: effectiveSlug)
             }
         }
         
         // Find all slugs that are handled by any custom layout
-        var slugsHandledByLayouts = Set<String>()
-        for mapping in activeMappings {
-            if let layout = mapping.option?.config?.layoutNode {
-                slugsHandledByLayouts.formUnion(layout.referencedSlugs)
+        for item in activeItems {
+            let effectiveSlug = item.option?.slug ?? item.slug
+            guard effectiveSlug.isNotUnset() && effectiveSlug != "!unset" && !effectiveSlug.isEmpty else {
+                continue
+            }
+            if isConsumed(effectiveSlug) || isConsumed(item.slug) { continue }
+            
+            if let layout = item.layoutNode {
+                for ref in layout.referencedSlugs {
+                    markConsumed(slug: ref)
+                }
+                markConsumed(slug: effectiveSlug)
+                views.append(render(node: layout))
+            } else {
+                if slugsHandledByLayouts.contains(effectiveSlug) || slugsHandledByLayouts.contains(item.slug) {
+                    continue
+                }
+                
+                let isLogged = getValue(for: effectiveSlug) != nil || getValue(for: item.slug) != nil
+                let isArchived = (item.option ?? getOption(for: effectiveSlug))?.archived == true
+                let isRequired = item.required
+                let shouldShow: Bool
+                if isLogged {
+                    shouldShow = true
+                } else if isArchived {
+                    shouldShow = false
+                } else if isRequired {
+                    shouldShow = true
+                } else if SettingsStore.shared.appMode == .backfill {
+                    shouldShow = true
+                } else {
+                    shouldShow = false
+                }
+                
+                if shouldShow {
+                    views.append(AnyView(defaultPill(forSlug: effectiveSlug, isLogged: isLogged, isRequired: isRequired)))
+                }
+                markConsumed(slug: effectiveSlug)
             }
         }
         
-        for mapping in activeMappings {
-            if consumedSlugs.contains(mapping.optionSlug) { continue }
-            
-            if let layout = mapping.option?.config?.layoutNode {
-                consumedSlugs.formUnion(layout.referencedSlugs)
-                consumedSlugs.insert(mapping.optionSlug)
-                
-                views.append(render(node: layout))
-            } else {
-                if slugsHandledByLayouts.contains(mapping.optionSlug) {
-                    continue // Skip rendering default pill, it will be handled by a layout node later!
-                }
-                
-                views.append(AnyView(defaultPill(for: mapping)))
-                consumedSlugs.insert(mapping.optionSlug)
+        // Handle any unmapped logged slugs that weren't consumed
+        if let decoded = decodedOptions {
+            let sortedUnmapped = decoded.keys.filter { !isConsumed($0) && !(decoded[$0]?.isEmpty ?? true) }.sorted()
+            for slug in sortedUnmapped {
+                views.append(AnyView(defaultPill(forSlug: slug, isLogged: true, isRequired: false)))
+                markConsumed(slug: slug)
             }
         }
         
@@ -167,18 +286,45 @@ class DynamicOptionsLayoutEngine {
             return AnyView(Spacer())
             
         case .unrenderedOptions:
-            // Find mappings that are not consumed yet
-            let unrendered = mappings
-                .filter { !$0.isDeleted }
-                .sorted(by: { $0.priority < $1.priority })
-                .filter { !consumedSlugs.contains($0.optionSlug) }
+            let loggedSlugs = decodedOptions != nil ? Array(decodedOptions!.keys) : []
+            let mappedSlugs = items.map { $0.slug }
+            let allSlugs = Set(loggedSlugs).union(mappedSlugs).filter { !isConsumed($0) && !slugsHandledByLayouts.contains($0) }
             
-            let views = unrendered.map { mapping -> AnyView in
-                consumedSlugs.insert(mapping.optionSlug)
-                return AnyView(defaultPill(for: mapping))
+            let unrenderedSlugs = allSlugs.sorted { s1, s2 in
+                let p1 = items.first(where: { $0.slug == s1 })?.priority ?? 999
+                let p2 = items.first(where: { $0.slug == s2 })?.priority ?? 999
+                if p1 == p2 { return s1 < s2 }
+                return p1 < p2
             }
             
-            return AnyView(HStack(spacing: 8) {
+            let views = unrenderedSlugs.compactMap { slug -> AnyView? in
+                let isLogged = getValue(for: slug) != nil
+                let item = items.first(where: { $0.slug == slug || $0.option?.slug == slug })
+                let isArchived = (item?.option ?? getOption(for: slug))?.archived == true
+                let isRequired = item?.required == true
+                
+                let shouldShow: Bool
+                if isLogged {
+                    shouldShow = true
+                } else if isArchived {
+                    shouldShow = false
+                } else {
+                    if isRequired {
+                        shouldShow = true
+                    } else if SettingsStore.shared.appMode == .backfill && item != nil {
+                        shouldShow = true
+                    } else {
+                        shouldShow = false
+                    }
+                }
+                
+                guard shouldShow else { return nil }
+                
+                markConsumed(slug: slug)
+                return AnyView(defaultPill(forSlug: slug, isLogged: isLogged, isRequired: isRequired))
+            }
+            
+            return AnyView(VStack(spacing: 4) {
                 ForEach(0..<views.count, id: \.self) { i in views[i] }
             })
         }
@@ -186,34 +332,38 @@ class DynamicOptionsLayoutEngine {
     
     // MARK: - Default Pill
     
-    private func defaultPill(for mapping: DataActivityOptionMapping) -> some View {
-        let slug = mapping.optionSlug
-        let label = getLabel(for: slug) ?? ""
+    private func defaultPill(forSlug slug: String, isLogged: Bool, isRequired: Bool) -> some View {
+        let label = getLabel(for: slug) ?? slug
         let icon = getIcon(for: slug)
+        let option = getOption(for: slug)
         
-        let val = getValue(for: slug) ?? ""
-        let def = mapping.option?.config?.defaultValue ?? ""
-        if val == def || val.isEmpty {
-            return AnyView(EmptyView())
-        }
-        
-        return AnyView(
-            HStack(spacing: 6) {
-                if let icon = icon {
-                    Image(systemName: icon)
+        if isLogged {
+            return AnyView(
+                HStack(spacing: 6) {
+                    if let icon = icon {
+                        Image(systemName: icon)
+                            .font(.subheadline)
+                    }
+                    Text(label)
                         .font(.subheadline)
+                        .fontWeight(.medium)
+                    Spacer() // Full width
                 }
-                Text(label)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                Spacer() // Full width
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color.teal.opacity(0.2))
-            .foregroundStyle(Color.teal)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-        )
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color.teal.opacity(0.15))
+                .foregroundStyle(Color.teal)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            )
+        } else {
+            return AnyView(
+                MissingDetailWarningView(
+                    message: "Missing \(option?.name ?? label)",
+                    iconName: icon ?? "exclamationmark.triangle.fill",
+                    isRequired: isRequired
+                )
+            )
+        }
     }
     
     // MARK: - Helpers
@@ -254,17 +404,53 @@ class DynamicOptionsLayoutEngine {
         )
     }
     
+    private func isConsumed(_ slug: String) -> Bool {
+        consumedSlugs.contains(slug)
+    }
+    
+    private func markConsumed(slug: String) {
+        consumedSlugs.insert(slug)
+        if let opt = getOption(for: slug) {
+            consumedSlugs.insert(opt.slug)
+        }
+    }
+    
     private func getValue(for slug: String) -> String? {
-        return decodedOptions?[slug]
+        guard let decoded = decodedOptions else { return nil }
+        
+        if let val = decoded[slug], !val.isEmpty {
+            return val
+        }
+        
+        if let option = getOption(for: slug) {
+            if let val = decoded[option.slug], !val.isEmpty {
+                return val
+            }
+        }
+        
+        return nil
+    }
+    
+    private func getOption(for slug: String) -> DataLogOption? {
+        if let item = items.first(where: {
+            $0.slug == slug || $0.option?.slug == slug
+        }), let option = item.option {
+            return option
+        }
+        if let context = modelContext {
+            let descriptor = FetchDescriptor<DataLogOption>(predicate: #Predicate<DataLogOption> { $0.slug == slug })
+            if let opt = try? context.fetch(descriptor).first {
+                return opt
+            }
+        }
+        return nil
     }
     
     private func getLabel(for slug: String) -> String? {
         let val = getValue(for: slug) ?? ""
         
-        // Find the mapped option config to see if we should resolve a label
-        if let mapping = mappings.first(where: { $0.optionSlug == slug && !$0.isDeleted }),
-           let option = mapping.option {
-            
+        // Find the option config to see if we should resolve a label
+        if let option = getOption(for: slug) {
             if val.isEmpty {
                 return option.config?.defaultValue ?? option.name
             }
@@ -293,8 +479,7 @@ class DynamicOptionsLayoutEngine {
     }
     
     private func getIcon(for slug: String) -> String? {
-        guard let mapping = mappings.first(where: { $0.optionSlug == slug && !$0.isDeleted }),
-              let option = mapping.option else { return nil }
+        guard let option = getOption(for: slug) else { return nil }
         
         let val = getValue(for: slug) ?? option.config?.defaultValue ?? ""
         
@@ -315,7 +500,7 @@ class DynamicOptionsLayoutEngine {
                 return formatted
             }
             return value
-        case .date(let _style):
+        case .date(_):
             // Fallback for simple dates
             return value
         }
@@ -335,8 +520,8 @@ class DynamicOptionsLayoutEngine {
             
         case .optionNotDefault(let slug):
             let val = getValue(for: slug) ?? ""
-            guard let mapping = mappings.first(where: { $0.optionSlug == slug && !$0.isDeleted }),
-                  let option = mapping.option else { return false }
+            guard let item = items.first(where: { $0.slug == slug || $0.option?.slug == slug }),
+                  let option = item.option ?? getOption(for: slug) else { return false }
             
             let def = option.config?.defaultValue ?? ""
             return !val.isEmpty && val != def

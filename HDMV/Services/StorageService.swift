@@ -23,12 +23,13 @@ class StorageService {
             throw NSError(domain: "Upload", code: -1, userInfo: [NSLocalizedDescriptionKey: "No Supabase client"])
         }
         
-        let remotePath = "path_\(pathId).gpx"
+        let ext = fileURL.pathExtension.lowercased().isEmpty ? "gpx" : fileURL.pathExtension.lowercased()
+        let remotePath = "path_\(pathId).\(ext)"
         let fileData = try Data(contentsOf: fileURL)
         
         try await client.storage
             .from(bucketName)
-            .upload(remotePath, data: fileData)
+            .upload(remotePath, data: fileData, options: FileOptions(contentType: "application/octet-stream", upsert: true))
         
         return remotePath
     }

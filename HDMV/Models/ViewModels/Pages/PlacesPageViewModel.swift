@@ -13,7 +13,7 @@ class PlacesPageViewModel: BasePageViewModel {
     
     private var placeSyncer: PlaceSyncer?
     
-    @Published private var places: [Place] = []
+    @Published var places: [Place] = []
     @Published var filteredPlaces: [Place] = []
     
     @Published var selectedCity: City? {
@@ -32,12 +32,13 @@ class PlacesPageViewModel: BasePageViewModel {
     
     // MARK: - Data Loading and Caching
     
-    private func fetchFromCache() {
+    func fetchFromCache() {
         guard let context = modelContext else { return }
         
         do {
             let placeDescriptor = FetchDescriptor<Place>(sortBy: [SortDescriptor(\.name)])
             self.places = try context.fetch(placeDescriptor)
+            updateFilteredPlaces()
         } catch {
             print("Failed to fetch from cache: \(error)")
         }
@@ -51,11 +52,23 @@ class PlacesPageViewModel: BasePageViewModel {
             return
         }
         do {
-            try await syncer.pullChanges()
+            if let city = selectedCity, let cityRid = city.rid {
+                try await syncer.pullChanges(cityRid: cityRid)
+            } else {
+                try await syncer.pullChanges()
+            }
             fetchFromCache()
         } catch {
             print("Failed to refresh data from server: \(error)")
         }
+    }
+    
+    func fetchArchivedFromServer() async {
+        await executeFetchArchived(refreshAction: refreshFromServer)
+    }
+    
+    func purgeArchivedFromCache() {
+        executePurgeArchived(type: Place.self, context: modelContext, fetchAction: fetchFromCache)
     }
     
     func uploadLocalChanges() async {
@@ -85,18 +98,32 @@ class PlacesPageViewModel: BasePageViewModel {
     // MARK: - User Actions
     
     func createPlace() {
+        let sortDescriptors: [SortDescriptor<Place>] = [SortDescriptor(\.name)]
+        if let updatedPlaces = super.createPlaceholderIfNeeded(
+            factory: {
+                Place(
+                    cityRid: selectedCity?.rid,
+                    city: selectedCity,
+                    cache: true,
+                    syncStatus: .unsynced
+                )
+            },
+            sortDescriptors: sortDescriptors
+        ) {
+            self.places = updatedPlaces
+            updateFilteredPlaces()
+        }
+    }
+    
+    func deletePlace(_ place: Place) {
         guard let context = modelContext else { return }
-        let newPlace = Place(syncStatus: .unsynced)
-        newPlace.cityRid = selectedCity?.rid
-        
-        context.insert(newPlace)
-        places.append(newPlace)
-        filteredPlaces.append(newPlace)
-        
+        context.delete(place)
+        places.removeAll { $0.id == place.id }
+        updateFilteredPlaces()
         do {
             try context.save()
         } catch {
-            print("Failed to create Place: \(error)")
+            print("Failed to delete Place: \(error)")
         }
     }
     

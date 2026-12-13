@@ -10,8 +10,17 @@ import SwiftData
 
 struct InteractionDetailSheet: View {
     
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel: InteractionDetailSheetViewModel
+    @State private var isShowingOptionSelector: Bool = false
+    
+    @Query(filter: #Predicate<DataLogOption> { $0.archived == false }) 
+    private var allOptions: [DataLogOption]
+    
+    private var globalInteractionOptions: [DataLogOption] {
+        allOptions.filter { $0.config?.isForInteraction == true }
+    }
     
     let interaction: Interaction
     
@@ -29,13 +38,7 @@ struct InteractionDetailSheet: View {
                 basicsSection
                 detailsSection
                 
-                HierarchySectionView(
-                    model: interaction,
-                    hasParent: !viewModel.editor.hasNoParent(),
-                    onRemoveFromParent: {
-                        viewModel.editor.clearParents()
-                    }
-                )
+                HierarchySectionView(model: interaction, editor: $viewModel.editor)
             }
             .navigationTitle("Edit Interaction")
             .navigationBarTitleDisplayMode(.inline)
@@ -43,6 +46,12 @@ struct InteractionDetailSheet: View {
                 viewModel.onDone()
                 dismiss()
             })
+            .dynamicOptionSelectorSheet(
+                isPresented: $isShowingOptionSelector,
+                mappings: [],
+                globalOptions: globalInteractionOptions,
+                decodedLogDetails: $viewModel.editor.log_details
+            )
         }
     }
     
@@ -58,32 +67,39 @@ struct InteractionDetailSheet: View {
                     Text("People")
                     Spacer()
                     Text(viewModel.editor.persons.formattedNames())
-                        .foregroundStyle(viewModel.editor.persons.isEmpty ? .red : .secondary)
+                        .foregroundStyle((viewModel.editor.persons.isEmpty || viewModel.editor.persons.contains(where: { $0.isTodo })) ? .red : .secondary)
                         .lineLimit(1)
                 }
             }
             
-            NavigationLink {
-                MultiLifeContextSelector(selectedContexts: $viewModel.editor.contextRids)
-            } label: {
-                HStack {
-                    Text("Contexts")
-                    Spacer()
-                    Text("\(viewModel.editor.contextRids.count) selected")
-                        .foregroundStyle(viewModel.editor.contextRids.isEmpty ? .secondary : .primary)
-                }
-            }
+            LifeContextSelectorLink(selectedContexts: $viewModel.editor.contextRids)
             
-            FullTimePicker(label: "Start Time", selection: $viewModel.editor.time_start)
-            FullTimePicker(label: "End Time", selection: $viewModel.editor.time_end, minimumDate: viewModel.editor.time_start)
+            FullTimePicker(
+                label: "Start Time",
+                selection: $viewModel.editor.time_start,
+                timeZone: interaction.resolvedStartTimeZone(in: modelContext)
+            )
+            FullTimePicker(
+                label: "End Time",
+                selection: $viewModel.editor.time_end,
+                minimumDate: viewModel.editor.time_start,
+                timeZone: interaction.resolvedEndTimeZone(in: modelContext)
+            )
             
         }
     }
     
     private var detailsSection: some View {
-        Section("Details") {
-            Toggle("In Person", isOn: $viewModel.editor.in_person)
-            Toggle("Timed", isOn: $viewModel.editor.timed)
+        Group {
+            DynamicOptionsSection(
+                mappings: [],
+                globalOptions: globalInteractionOptions,
+                decodedLogDetails: $viewModel.editor.log_details,
+                isShowingOptionSelector: $isShowingOptionSelector
+            )
+            
+            Section("Details") {
+                Toggle("Timed", isOn: $viewModel.editor.timed)
             
             Slider(
                 value: Binding(
@@ -99,6 +115,7 @@ struct InteractionDetailSheet: View {
             ))
             .frame(height: 80)
             .lineLimit(3...)
+            }
         }
     }
 }

@@ -9,11 +9,23 @@ import SwiftUI
 import SwiftData
 
 struct InteractionRowView: View {
-    let interaction: Interaction
-    let onEnd: (() -> Void)?
+    @Environment(\.modelContext) private var modelContext
+    @Query(filter: #Predicate<DataLogOption> { $0.archived == false })
+    private var allOptions: [DataLogOption]
     
-    init(interaction: Interaction, onEnd: (() -> Void)? = nil) {
+    private var globalInteractionOptions: [DataLogOption] {
+        allOptions.filter { $0.config?.isForInteraction == true }
+    }
+    
+    let interaction: Interaction
+    let selectedDate: Date?
+    let onEnd: (() -> Void)?
+    let showParentBadge: Bool
+    
+    init(interaction: Interaction, selectedDate: Date? = nil, showParentBadge: Bool = false, onEnd: (() -> Void)? = nil) {
         self.interaction = interaction
+        self.selectedDate = selectedDate
+        self.showParentBadge = showParentBadge
         self.onEnd = onEnd
     }
     
@@ -33,21 +45,18 @@ struct InteractionRowView: View {
             HStack {
                 Label(interaction.persons.formattedNames(), systemImage: interaction.persons.count > 1 ? "person.2.fill" : "person.fill")
                     .font(.headline)
-                    .foregroundStyle(interaction.persons.isEmpty ? .red : .primary)
+                    .foregroundStyle((interaction.persons.isEmpty || interaction.persons.contains(where: { $0.isTodo })) ? .red : .primary)
                 Spacer()
                 SyncStatusIndicator(status: interaction.syncStatus)
             }
             
             HStack {
-                if interaction.inPerson {
-                    Image(systemName: "person.2")
-                } else {
-                    Image(systemName: "phone")
-                }
                 DateRangeDisplayView(
                     startDate: interaction.timeStart,
                     endDate: interaction.timeEnd,
-                    selectedDate: interaction.timeStart
+                    selectedDate: selectedDate ?? interaction.timeStart,
+                    startTimeZone: interaction.resolvedStartTimeZone(in: modelContext),
+                    endTimeZone: interaction.resolvedEndTimeZone(in: modelContext)
                 )
             }
             
@@ -79,11 +88,33 @@ struct InteractionRowView: View {
                     .font(.body)
             }
             
+            if showParentBadge {
+                ParentBadgeRowView(parentInstance: interaction.parentInstance, parentTrip: interaction.parentTrip)
+            }
+            
             LifeContextsDisplayView(contextRids: interaction.contextRids)
+            
+            optionsPillsView
             
             if interaction.timeEnd == nil, let onEnd = onEnd {
                 EndItemButton(title: "End Interaction", action: onEnd)
             }
+        }
+    }
+    
+    // MARK: - Options Pills View
+    @ViewBuilder
+    private var optionsPillsView: some View {
+        let engine = DynamicOptionsLayoutEngine(
+            mappings: [],
+            globalOptions: globalInteractionOptions,
+            decodedOptions: interaction.decodedLogDetails?.options,
+            modelContext: interaction.modelContext
+        )
+        let layoutView = engine.renderAll()
+        
+        VStack(alignment: .leading, spacing: 4) {
+            layoutView
         }
     }
 }

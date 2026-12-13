@@ -11,7 +11,7 @@ import Foundation
 class TransactionService: SupabaseDataService<TransactionDTO, TransactionPayload> {
     
     init() {
-        super.init(tableName: "my_transactions")
+        super.init(tableName: "my_transactions_v2")
     }
     
     // MARK: - Semantic Methods (Using Base Class)
@@ -68,6 +68,29 @@ class TransactionService: SupabaseDataService<TransactionDTO, TransactionPayload
             .from(tableName)
             .select()
             .eq("parent_instance_id", value: parentInstanceId)
+            .gte("time", value: formatter.string(from: startDate))
+            .lt("time", value: formatter.string(from: endDate))
+        
+        return try await query
+            .order("time", ascending: false)
+            .execute()
+            .value
+    }
+    
+    /// Fetches transactions for a specific transaction type within a date range
+    func fetchTransactions(
+        transactionTypeId: Int,
+        startDate: Date,
+        endDate: Date
+    ) async throws -> [TransactionDTO] {
+        guard let client = supabaseClient else { return [] }
+        
+        let formatter = ISO8601DateFormatter()
+        
+        let query = client
+            .from(tableName)
+            .select()
+            .eq("type_id", value: transactionTypeId)
             .gte("time", value: formatter.string(from: startDate))
             .lt("time", value: formatter.string(from: endDate))
         

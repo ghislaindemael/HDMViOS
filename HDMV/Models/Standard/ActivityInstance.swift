@@ -33,9 +33,9 @@ final class ActivityInstance: LogModel {
     @Attribute var childrenDisplayModeRaw: String = ChildrenDisplayMode.all.rawValue
     
     var details: String?
-    var activity_details: Data?
+    var log_details: Data?
     
-    var fitFilePath: String?
+    var linkedFilePaths: [String] = []
     
     var persons: [Person] = []
     var personRids: [Int] = []
@@ -89,8 +89,8 @@ final class ActivityInstance: LogModel {
         activityRid: Int? = nil,
         parentRid: Int? = nil,
         details: String? = nil,
-        activity_details: ActivityDetails? = nil,
-        fitFilePath: String? = nil,
+        log_details: LogDetails? = nil,
+        linkedFilePaths: [String] = [],
         syncStatus: SyncStatus = .unsynced
     ) {
         self.timeStart = timeStart
@@ -99,24 +99,26 @@ final class ActivityInstance: LogModel {
         self.parentInstanceRid = parentRid
         self.details = details
         self.percentage = percentage
-        self.fitFilePath = fitFilePath
+        self.linkedFilePaths = linkedFilePaths
         self.syncStatus = syncStatus
-        self.decodedActivityDetails = activity_details
+        self.decodedLogDetails = log_details
     }
     
-    var decodedActivityDetails: ActivityDetails? {
+    var decodedLogDetails: LogDetails? {
         get {
-            guard let data = activity_details else { return nil }
-            return try? JSONDecoder().decode(ActivityDetails.self, from: data)
+            guard let data = log_details else { return nil }
+            return try? JSONDecoder().decode(LogDetails.self, from: data)
         }
         set {
-            activity_details = try? JSONEncoder().encode(newValue)
+            var details = newValue
+            details?.cleanEmptyOptions()
+            log_details = try? JSONEncoder().encode(details)
         }
     }
     
     var resolvedOptionsPills: [ActivityOptionPill] {
         guard let activity = self.activity,
-              let mappedOptions = decodedActivityDetails?.options,
+              let mappedOptions = decodedLogDetails?.options,
               !mappedOptions.isEmpty else {
             return []
         }
@@ -129,9 +131,19 @@ final class ActivityInstance: LogModel {
             guard let selectedValueSlug = mappedOptions[option.slug] else { continue }
             
             let config = option.config
-            let choice = config?.choices?.first(where: { $0.slug == selectedValueSlug })
-            let label = choice?.label ?? selectedValueSlug
-            let icon = choice?.icon
+            let selections = selectedValueSlug.components(separatedBy: ",").filter { !$0.isEmpty }
+            var labels: [String] = []
+            var icons: [String] = []
+            for sel in selections {
+                if let c = config?.choices?.first(where: { $0.slug == sel }) {
+                    labels.append(c.label)
+                    if let icon = c.icon { icons.append(icon) }
+                } else {
+                    labels.append(sel)
+                }
+            }
+            let label = labels.isEmpty ? selectedValueSlug : labels.joined(separator: ", ")
+            let icon = icons.first
             let isDefault = (selectedValueSlug == config?.defaultValue)
             let replaces = config?.replacesActivityName ?? false
             
@@ -157,8 +169,8 @@ final class ActivityInstance: LogModel {
         self.parentTripRid = dto.parent_trip_id
         self.details = dto.details
         self.percentage = dto.percentage ?? 100
-        self.fitFilePath = dto.fit_file_path
-        self.decodedActivityDetails = dto.activity_details
+        self.linkedFilePaths = dto.linked_file_paths ?? []
+        self.decodedLogDetails = dto.log_details
         self.personRids = dto.person_ids ?? []
         self.contextRids = dto.context_ids ?? []
         self.syncStatus = .synced
@@ -172,8 +184,8 @@ final class ActivityInstance: LogModel {
         self.parentTripRid = dto.parent_trip_id
         self.details = dto.details
         self.percentage = dto.percentage ?? 100
-        self.fitFilePath = dto.fit_file_path
-        self.decodedActivityDetails = dto.activity_details
+        self.linkedFilePaths = dto.linked_file_paths ?? []
+        self.decodedLogDetails = dto.log_details
         self.personRids = dto.person_ids ?? []
         self.contextRids = dto.context_ids ?? []
         
@@ -201,8 +213,8 @@ struct ActivityInstanceDTO: Codable, Identifiable {
     let parent_trip_id: Int?
     let details: String?
     let percentage: Int?
-    let fit_file_path: String?
-    let activity_details: ActivityDetails?
+    let linked_file_paths: [String]?
+    let log_details: LogDetails?
     let person_ids: [Int]?
     let context_ids: [Int]?
 }
@@ -220,8 +232,8 @@ struct ActivityInstancePayload: Codable, InitializableWithModel {
     
     let details: String?
     let percentage: Int
-    let fit_file_path: String?
-    let activity_details: ActivityDetails?
+    let linked_file_paths: [String]
+    let log_details: LogDetails?
     let person_ids: [Int]
     let context_ids: [Int]
     
@@ -238,15 +250,15 @@ struct ActivityInstancePayload: Codable, InitializableWithModel {
         self.parent_trip_id = instance.parentTripRid
         self.details = instance.details
         self.percentage = instance.percentage
-        self.fit_file_path = instance.fitFilePath
+        self.linked_file_paths = instance.linkedFilePaths
         self.person_ids = instance.personRids
         self.context_ids = instance.contextRids
         
-        if var details = instance.decodedActivityDetails {
+        if var details = instance.decodedLogDetails {
             details.removeFields()
-            self.activity_details = details
+            self.log_details = details
         } else {
-            self.activity_details = nil
+            self.log_details = nil
         }
     }
 }
@@ -270,8 +282,8 @@ struct ActivityInstanceEditor: TimeTrackable, EditorProtocol, LinkedParent {
     }
     var parentTripRid: Int?
     var details: String?
-    var fitFilePath: String?
-    var decodedActivityDetails: ActivityDetails?
+    var linkedFilePaths: [String] = []
+    var decodedLogDetails: LogDetails?
     
     var persons: [Person] = []
     var personRids: [Int] = []
@@ -291,8 +303,8 @@ struct ActivityInstanceEditor: TimeTrackable, EditorProtocol, LinkedParent {
         self.parentTrip = instance.parentTrip
         self.parentTripRid = instance.parentTripRid
         self.details = instance.details
-        self.fitFilePath = instance.fitFilePath
-        self.decodedActivityDetails = instance.decodedActivityDetails
+        self.linkedFilePaths = instance.linkedFilePaths
+        self.decodedLogDetails = instance.decodedLogDetails
         
         self.persons = instance.persons
         self.personRids = instance.personRids
@@ -311,8 +323,8 @@ struct ActivityInstanceEditor: TimeTrackable, EditorProtocol, LinkedParent {
         instance.parentTrip = self.parentTrip
         instance.parentTripRid = self.parentTripRid
         instance.details = self.details
-        instance.fitFilePath = self.fitFilePath
-        instance.decodedActivityDetails = self.decodedActivityDetails
+        instance.linkedFilePaths = self.linkedFilePaths
+        instance.decodedLogDetails = self.decodedLogDetails
         
         instance.persons = self.persons
         instance.personRids = self.persons.compactMap { $0.rid }
@@ -321,14 +333,28 @@ struct ActivityInstanceEditor: TimeTrackable, EditorProtocol, LinkedParent {
 }
 
 extension ActivityInstance {
+    static func fetchTodoActivity(in context: ModelContext) -> Activity? {
+        let todoSlug = "todo"
+        let predicate = #Predicate<Activity> { $0.slug == todoSlug }
+        let descriptor = FetchDescriptor<Activity>(predicate: predicate)
+        if let exact = try? context.fetch(descriptor).first {
+            return exact
+        }
+        return (try? context.fetch(FetchDescriptor<Activity>()))?.first { $0.isTodo }
+    }
+    
     @discardableResult
     static func create(in context: ModelContext, date: Date) -> ActivityInstance {
         let smartDate = date.smartCreationTime
-        let isToday = Calendar.current.isDateInToday(date)
+        let isOngoing = abs(smartDate.timeIntervalSinceNow) < 60
         
         let newInstance = ActivityInstance(timeStart: smartDate)
-        if !isToday {
+        if !isOngoing {
             newInstance.timeEnd = smartDate.addingTimeInterval(3600) // 1 hour later
+        }
+        if let todoActivity = fetchTodoActivity(in: context) {
+            newInstance.activity = todoActivity
+            newInstance.activityRid = todoActivity.rid
         }
         
         context.insert(newInstance)
@@ -341,8 +367,11 @@ extension ActivityInstance {
         let childStart: Date
         let childEnd: Date?
         
-        if calendar.isDateInToday(filterDate) {
-            childStart = Date()
+        let now = Date.now
+        let isToday = calendar.isDateInToday(filterDate) || (calendar.isDateInYesterday(filterDate) && calendar.component(.hour, from: now) < 3 && SettingsStore.shared.appMode == .live)
+        
+        if isToday || parent.timeEnd == nil {
+            childStart = now
             childEnd = nil
         } else {
             childStart = parent.timeStart.addingTimeInterval(1)
@@ -364,6 +393,10 @@ extension ActivityInstance {
         var newInstance = ActivityInstance(timeStart: childStart)
         newInstance.timeEnd = childEnd
         newInstance.setParent(parent)
+        if let todoActivity = fetchTodoActivity(in: context) {
+            newInstance.activity = todoActivity
+            newInstance.activityRid = todoActivity.rid
+        }
         context.insert(newInstance)
         try? context.save()
         return newInstance

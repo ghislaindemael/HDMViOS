@@ -18,6 +18,9 @@ struct GenericTreePageView<T: TreeSelectable & Identifiable, RowView: View, Shee
     let onRefresh: () async -> Void
     let onSync: () async -> Void
     let onAdd: () -> Void
+    var fetchArchivedAction: (() async -> Void)? = nil
+    var purgeArchivedAction: (() async -> Void)? = nil
+    var onDeleteItem: ((T) -> Void)? = nil
     
     // UI Builders
     @ViewBuilder let rowContent: (T) -> RowView
@@ -25,26 +28,60 @@ struct GenericTreePageView<T: TreeSelectable & Identifiable, RowView: View, Shee
     
     @State private var itemToEdit: T?
     
+    private var unsetItems: [T] {
+        items.filter { $0.name.isUnset() }
+    }
+    
+    private var validItems: [T] {
+        items.filter { $0.name.isNotUnset() }
+    }
+    
     var body: some View {
         List {
-            OutlineGroup(items, children: childrenKeyPath) { item in
-                Button(action: {
-                    itemToEdit = item
-                }) {
-                    rowContent(item)
+            if !unsetItems.isEmpty {
+                Section("Needs Configuration / Unset") {
+                    ForEach(unsetItems) { item in
+                        itemRow(item)
+                    }
                 }
-                .buttonStyle(.plain)
+            }
+            
+            Section {
+                OutlineGroup(validItems, children: childrenKeyPath) { item in
+                    itemRow(item)
+                }
             }
         }
         .navigationTitle(title)
         .simpleLogToolbar(
             refreshAction: onRefresh,
             syncAction: onSync,
-            onAdd: onAdd
+            onAdd: onAdd,
+            fetchArchivedAction: fetchArchivedAction,
+            purgeArchivedAction: purgeArchivedAction
         )
         .sheet(item: $itemToEdit) { item in
             sheetContent(item)
         }
         .syncingOverlay(isLoading)
+    }
+    
+    @ViewBuilder
+    private func itemRow(_ item: T) -> some View {
+        Button(action: {
+            itemToEdit = item
+        }) {
+            rowContent(item)
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing) {
+            if let onDeleteItem = onDeleteItem {
+                Button(role: .destructive) {
+                    onDeleteItem(item)
+                } label: {
+                    Label("Delete Cache", systemImage: "trash")
+                }
+            }
+        }
     }
 }

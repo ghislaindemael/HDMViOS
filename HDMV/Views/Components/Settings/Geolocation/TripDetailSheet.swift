@@ -10,13 +10,21 @@ import SwiftData
 
 struct TripDetailSheet: View {
     
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel: TripDetailSheetViewModel
+    @State private var isShowingOptionSelector: Bool = false
     
-    @Query(filter: #Predicate<DataActivityOptionMapping> { mapping in mapping.isForTrip == true }, sort: \DataActivityOptionMapping.priority)
-    private var tripOptionMappings: [DataActivityOptionMapping]
+    @Query(filter: #Predicate<DataLogOptionMapping> { $0.archived == false }) private var allMappings: [DataLogOptionMapping]
+    
+    private var vehicleOptionMappings: [DataLogOptionMapping] {
+        let vId = viewModel.editor.vehicle?.rid ?? viewModel.editor.vehicleRid ?? -1
+        let vSlug = viewModel.editor.vehicle?.typeSlug ?? "unset"
+        return allMappings.filter { $0.vehicleRid == vId || $0.vehicleTypeSlug == vSlug }
+    }
 
     let trip: Trip
+    @State private var isShowingTrackMap: Bool = false
     
     init(trip: Trip, modelContext: ModelContext) {
         self.trip = trip
@@ -29,32 +37,41 @@ struct TripDetailSheet: View {
     var body: some View {
         NavigationView {
             Form {
-                TimeSection(editor: $viewModel.editor)
+                TimeSection(
+                    editor: $viewModel.editor,
+                    startTimeZone: viewModel.editor.resolvedStartTimeZone(in: modelContext),
+                    endTimeZone: viewModel.editor.resolvedEndTimeZone(in: modelContext)
+                )
                 vehicleSection
                 
                 Section(header: headerView("Start Place")) {
                     PlaceSelectorView(
                         selectedPlace: $viewModel.editor.placeStart,
                         linkedPlaceRid: viewModel.editor.placeStartRid,
-                        selectedVehicle: viewModel.editor.vehicle
+                        selectedVehicle: viewModel.editor.vehicle,
+                        targetDate: viewModel.editor.timeStart,
+                        isForTrip: true
                     )
                 }
                 Section(header: headerView("End Place")) {
                     PlaceSelectorView(
                         selectedPlace: $viewModel.editor.placeEnd,
                         linkedPlaceRid: viewModel.editor.placeEndRid,
-                        selectedVehicle: viewModel.editor.vehicle
+                        selectedVehicle: viewModel.editor.vehicle,
+                        targetDate: viewModel.editor.timeEnd ?? viewModel.editor.timeStart,
+                        disableSuggestion: true,
+                        isForTrip: true
                     )
                 }
                 pathSection
                 detailsSection
                 
-                if !tripOptionMappings.isEmpty {
-                    DynamicOptionsSection(
-                        mappings: tripOptionMappings,
-                        decodedActivityDetails: $viewModel.editor.decodedActivityDetails
-                    )
-                }
+                VehicleDynamicOptionsSection(
+                    vehicleRid: viewModel.editor.vehicle?.rid ?? viewModel.editor.vehicleRid,
+                    vehicleTypeSlug: viewModel.editor.vehicle?.typeSlug,
+                    decodedLogDetails: $viewModel.editor.decodedLogDetails,
+                    isShowingOptionSelector: $isShowingOptionSelector
+                )
                 
                 Section(header: headerView("Companions & Context")) {
                     NavigationLink {
@@ -69,25 +86,10 @@ struct TripDetailSheet: View {
                         }
                     }
                     
-                    NavigationLink {
-                        MultiLifeContextSelector(selectedContexts: $viewModel.editor.contextRids)
-                    } label: {
-                        HStack {
-                            Text("Contexts")
-                            Spacer()
-                            Text("\(viewModel.editor.contextRids.count) selected")
-                                .foregroundStyle(viewModel.editor.contextRids.isEmpty ? .secondary : .primary)
-                        }
-                    }
+                    LifeContextSelectorLink(selectedContexts: $viewModel.editor.contextRids)
                 }
                 
-                HierarchySectionView(
-                    model: trip,
-                    hasParent: !viewModel.editor.hasNoParent(),
-                    onRemoveFromParent: {
-                        viewModel.editor.clearParents()
-                    }
-                )
+                HierarchySectionView(model: trip, editor: $viewModel.editor)
                 
                 OrphanLogItemConnector(
                     parent: trip,
@@ -102,10 +104,16 @@ struct TripDetailSheet: View {
                 viewModel.onDone()
                 dismiss()
             })
+            .dynamicOptionSelectorSheet(
+                isPresented: $isShowingOptionSelector,
+                mappings: vehicleOptionMappings,
+                decodedLogDetails: $viewModel.editor.decodedLogDetails
+            )
             .sheet(isPresented: $viewModel.isShowingPathSelector) {
                 PathSelectorSheet(
                     startPlaceId: viewModel.editor.placeStart?.rid,
                     endPlaceId: viewModel.editor.placeEnd?.rid,
+                    selectedVehicle: viewModel.editor.vehicle,
                     onPathSelected: viewModel.selectPath
                 )
             }
@@ -114,6 +122,11 @@ struct TripDetailSheet: View {
                     selectedVehicle: viewModel.editor.vehicle,
                     onSelect: viewModel.selectTransitLine
                 )
+            }
+            .sheet(isPresented: $isShowingTrackMap) {
+                if let track = viewModel.editor.geojsonTrack {
+                    TrackMapView(track: track, title: "Trip Track")
+                }
             }
             .sheet(isPresented: $viewModel.isShowingMetricsEditSheet) {
                 PathMetricsEditSheet(
@@ -190,8 +203,7 @@ struct TripDetailSheet: View {
             }
             if viewModel.editor.geojsonTrack != nil {
                 Button {
-                    // TODO: Open a full-screen map to view the route
-                    print("Show Map View")
+                    isShowingTrackMap = true
                 } label: {
                     Label("View GPS Track", systemImage: "map")
                         .foregroundStyle(.blue)

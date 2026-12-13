@@ -62,6 +62,14 @@ class TransactionTypesPageViewModel: BasePageViewModel {
         }
     }
     
+    func fetchArchivedFromServer() async {
+        await executeFetchArchived(refreshAction: refreshFromServer)
+    }
+    
+    func purgeArchivedFromCache() {
+        executePurgeArchived(type: TransactionType.self, context: modelContext, fetchAction: fetchFromCache)
+    }
+    
     func uploadLocalChanges() async {
         isLoading = true
         defer { isLoading = false }
@@ -81,15 +89,11 @@ class TransactionTypesPageViewModel: BasePageViewModel {
     // MARK: User Actions
     
     func createTransactionType() {
-        guard let context = modelContext else { return }
-        let newType = TransactionType(syncStatus: .unsynced)
-        
-        context.insert(newType)
-        transactionTypes.append(newType)
-        do {
-            try context.save()
-        } catch {
-            print("Failed to create Transaction Type: \(error)")
+        if super.createPlaceholderIfNeeded(
+            factory: { TransactionType(cache: true, syncStatus: .unsynced) },
+            sortDescriptors: [SortDescriptor(\.name)]
+        ) != nil {
+            fetchFromCache()
         }
     }
     

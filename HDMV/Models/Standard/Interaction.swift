@@ -26,6 +26,21 @@ final class Interaction: LogModel {
     var contextRids: [Int] = []
     
     var details: String?
+    
+    var log_details: Data?
+    
+    var decodedLogDetails: LogDetails? {
+        get {
+            guard let data = log_details else { return nil }
+            return try? JSONDecoder().decode(LogDetails.self, from: data)
+        }
+        set {
+            var details = newValue
+            details?.cleanEmptyOptions()
+            log_details = try? JSONEncoder().encode(details)
+        }
+    }
+    
     @Attribute var syncStatusRaw: String = SyncStatus.undef.rawValue
     
     typealias DTO = InteractionDTO
@@ -86,6 +101,7 @@ final class Interaction: LogModel {
         self.parentInstanceRid = dto.parent_instance_id
         self.parentTripRid = dto.parent_trip_id
         self.contextRids = dto.context_ids ?? []
+        self.decodedLogDetails = dto.log_details
         self.syncStatus = .synced
     }
     
@@ -101,6 +117,7 @@ final class Interaction: LogModel {
         self.inPerson = dto.in_person
         self.contextRids = dto.context_ids ?? []
         self.details = dto.details
+        self.decodedLogDetails = dto.log_details
         
         let currentRids = Set(self.persons.compactMap { $0.rid })
         let newRids = Set(dto.person_ids)
@@ -138,6 +155,7 @@ struct InteractionDTO: Codable, Identifiable, Sendable {
     let parent_trip_id: Int?
     let context_ids: [Int]?
     var details: String?
+    var log_details: LogDetails?
 }
 
 
@@ -155,6 +173,7 @@ struct InteractionPayload: Codable, InitializableWithModel {
     @ExplicitNull var parent_trip_id: Int?
     var context_ids: [Int]
     var details: String?
+    var log_details: LogDetails?
     
     init?(from interaction: Interaction) {
         guard interaction.isValid() else {
@@ -163,14 +182,21 @@ struct InteractionPayload: Codable, InitializableWithModel {
         }
         self.time_start = interaction.timeStart
         self.time_end = interaction.timeEnd
-        self.parent_instance_id = interaction.parentInstanceRid
-        self.parent_trip_id = interaction.parentTripRid
+        self.parent_instance_id = interaction.parentInstance?.rid ?? interaction.parentInstanceRid
+        self.parent_trip_id = interaction.parentTrip?.rid ?? interaction.parentTripRid
         self.person_ids = interaction.personRids
         self.timed = interaction.timed
         self.in_person = interaction.inPerson
         self.context_ids = interaction.contextRids
         self.details = interaction.details
         self.percentage = interaction.percentage
+        
+        if var details = interaction.decodedLogDetails {
+            details.removeFields()
+            self.log_details = details
+        } else {
+            self.log_details = nil
+        }
     }
 }
 
@@ -191,6 +217,7 @@ struct InteractionEditor: EditorProtocol, LinkedParent {
     var parentTrip: Trip?
     var contextRids: [Int] = []
     var details: String?
+    var log_details: LogDetails?
     
     typealias Model = Interaction
     
@@ -220,6 +247,7 @@ struct InteractionEditor: EditorProtocol, LinkedParent {
         self.parentTripRid = interaction.parentTripRid
         self.contextRids = interaction.contextRids
         self.details = interaction.details
+        self.log_details = interaction.decodedLogDetails
     }
     
     // MARK: - Apply back to model
@@ -238,17 +266,52 @@ struct InteractionEditor: EditorProtocol, LinkedParent {
         interaction.parentTripRid = self.parentTrip?.rid ?? self.parentTripRid
         interaction.contextRids = self.contextRids
         interaction.details = self.details
+        interaction.decodedLogDetails = self.log_details
         
         interaction.markAsModified()
     }
 }
 
 extension Interaction {
+    static func fetchTodoPerson(in context: ModelContext) -> Person? {
+        let todoSlug = "todo"
+        let predicate = #Predicate<Person> { $0.slug == todoSlug }
+        let descriptor = FetchDescriptor<Person>(predicate: predicate)
+        if let exact = try? context.fetch(descriptor).first {
+            return exact
+        }
+        return (try? context.fetch(FetchDescriptor<Person>()))?.first {
+            $0.slug.lowercased() == "todo" || $0.name.lowercased() == "todo"
+        }
+    }
+    
+    @discardableResult
+    static func create(in context: ModelContext, date: Date) -> Interaction {
+        let smartDate = date.smartCreationTime
+        let isOngoing = abs(smartDate.timeIntervalSinceNow) < 60
+        let defaultPersons = fetchTodoPerson(in: context).map { [$0] } ?? []
+        
+        let newInteraction = Interaction(
+            timeStart: smartDate,
+            timeEnd: isOngoing ? nil : smartDate.addingTimeInterval(3600),
+            persons: defaultPersons
+        )
+        
+        context.insert(newInteraction)
+        try? context.save()
+        return newInteraction
+    }
+    
     @discardableResult
     static func create(in context: ModelContext, parent: ActivityInstance) -> Interaction {
         // Inherits parent's intelligent dates logic if applicable, or uses parent's start
         let smartDate = parent.timeStart
-        let newInteraction = Interaction(timeStart: smartDate, parentInstance: parent)
+        let defaultPersons = fetchTodoPerson(in: context).map { [$0] } ?? []
+        let newInteraction = Interaction(
+            timeStart: smartDate,
+            parentInstance: parent,
+            persons: defaultPersons
+        )
         context.insert(newInteraction)
         try? context.save()
         return newInteraction

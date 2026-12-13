@@ -12,7 +12,7 @@ import SwiftData
 @Model
 final class Trip: LogModel {
     
-    var rid: Int?
+    @Attribute(.unique) var rid: Int?
     var timeStart: Date = Date()
     var timeEnd: Date?
     
@@ -34,13 +34,13 @@ final class Trip: LogModel {
     
     var transitLineRid: Int?
     
-    var fitFilePath: String?
+    var linkedFilePaths: [String] = []
     
     var persons: [Person] = []
     var personRids: [Int] = []
     
     var details: String?
-    var activity_details: Data?
+    var log_details: Data?
     var syncStatusRaw: String = SyncStatus.undef.rawValue
     
     typealias DTO = TripDTO
@@ -112,14 +112,32 @@ final class Trip: LogModel {
         }
     }
     
-    var decodedActivityDetails: ActivityDetails? {
+    var decodedLogDetails: LogDetails? {
         get {
-            guard let data = activity_details else { return nil }
-            return try? JSONDecoder().decode(ActivityDetails.self, from: data)
+            guard let data = log_details else { return nil }
+            return try? JSONDecoder().decode(LogDetails.self, from: data)
         }
         set {
-            activity_details = try? JSONEncoder().encode(newValue)
+            var details = newValue
+            details?.cleanEmptyOptions()
+            log_details = try? JSONEncoder().encode(details)
         }
+    }
+    
+    var name: String {
+        if let line = transitLine?.name, !line.isEmpty {
+            return line
+        }
+        if let pathName = path?.name, !pathName.isEmpty {
+            return pathName
+        }
+        if let vName = vehicle?.name, !vName.isEmpty {
+            return vName
+        }
+        if let start = placeStart?.name, let end = placeEnd?.name {
+            return "\(start) → \(end)"
+        }
+        return "Trip"
     }
     
     // MARK: Init
@@ -134,10 +152,10 @@ final class Trip: LogModel {
          amDriver: Bool = false,
          path: Path? = nil,
          transitLine: TransitLine? = nil,
-         fitFilePath: String? = nil,
+         linkedFilePaths: [String] = [],
          contextRids: [Int] = [],
          details: String? = nil,
-         activity_details: ActivityDetails? = nil,
+         log_details: LogDetails? = nil,
          syncStatus: SyncStatus = .unsynced)
     {
         self.rid = rid
@@ -147,10 +165,10 @@ final class Trip: LogModel {
         self.parentInstanceRid = parentInstance?.rid
         self.amDriver = amDriver
         self.transitLineRid = transitLine?.rid
-        self.fitFilePath = fitFilePath
+        self.linkedFilePaths = linkedFilePaths
         self.contextRids = contextRids
         self.details = details
-        self.decodedActivityDetails = activity_details
+        self.decodedLogDetails = log_details
         self.syncStatus = syncStatus
     }
     
@@ -164,13 +182,13 @@ final class Trip: LogModel {
         self.placeEndRid = dto.place_end_id
         self.vehicleRid = dto.vehicle_id
         self.amDriver = dto.am_driver
-        self.pathRid = dto.path_id
+        self.pathRid = dto.path_v2_id
         self.transitLineRid = dto.transit_line_id
         self.personRids = dto.person_ids ?? []
-        self.fitFilePath = dto.fit_file_path
+        self.linkedFilePaths = dto.linked_file_paths ?? []
         self.contextRids = dto.context_ids ?? []
         self.details = dto.details
-        self.decodedActivityDetails = dto.activity_details
+        self.decodedLogDetails = dto.log_details
         self.syncStatus = .synced
     }
     
@@ -185,9 +203,9 @@ final class Trip: LogModel {
         self.placeEndRid = dto.place_end_id
         self.vehicleRid = dto.vehicle_id
         self.amDriver = dto.am_driver
-        self.pathRid = dto.path_id
+        self.pathRid = dto.path_v2_id
         self.transitLineRid = dto.transit_line_id
-        self.fitFilePath = dto.fit_file_path
+        self.linkedFilePaths = dto.linked_file_paths ?? []
         
         self.personRids = dto.person_ids ?? []
         
@@ -199,7 +217,7 @@ final class Trip: LogModel {
         
         self.contextRids = dto.context_ids ?? []
         self.details = dto.details
-        self.decodedActivityDetails = dto.activity_details
+        self.decodedLogDetails = dto.log_details
         self.syncStatus = .synced
     }
     
@@ -221,15 +239,15 @@ struct TripDTO: Identifiable, Codable, Sendable {
     let place_start_id: Int?
     let place_end_id: Int?
     let am_driver: Bool
-    let path_id: Int?
+    let path_v2_id: Int?
     let transit_line_id: Int?
     let path_metrics: PathMetrics?
     let geojson_track: GeoJSONLineString?
-    let fit_file_path: String?
+    let linked_file_paths: [String]?
     let person_ids: [Int]?
     let context_ids: [Int]?
     let details: String?
-    let activity_details: ActivityDetails?
+    let log_details: LogDetails?
 }
 
 
@@ -244,15 +262,15 @@ struct TripPayload: Codable, InitializableWithModel {
     let place_end_id: Int
     let vehicle_id: Int?
     let am_driver: Bool
-    let path_id: Int?
+    @ExplicitNull var path_v2_id: Int?
     let transit_line_id: Int?
     let path_metrics: PathMetrics?
     let geojson_track: GeoJSONLineString?
-    let fit_file_path: String?
+    let linked_file_paths: [String]
     let person_ids: [Int]
     let context_ids: [Int]
     let details: String?
-    let activity_details: ActivityDetails?
+    let log_details: LogDetails?
     
     init?(from trip: Trip) {
         guard trip.isValid(),
@@ -269,20 +287,20 @@ struct TripPayload: Codable, InitializableWithModel {
         self.place_start_id = placeStartId
         self.place_end_id = placeEndId
         self.am_driver = trip.amDriver
-        self.path_id = trip.pathRid
+        self.path_v2_id = trip.path?.rid ?? trip.pathRid
         self.transit_line_id = trip.transitLineRid
         self.path_metrics = trip.pathMetrics
         self.geojson_track = trip.geojsonTrack
-        self.fit_file_path = trip.fitFilePath
+        self.linked_file_paths = trip.linkedFilePaths
         self.details = trip.details
         self.person_ids = trip.personRids
         self.context_ids = trip.contextRids
         
-        if var activityDetails = trip.decodedActivityDetails {
+        if var activityDetails = trip.decodedLogDetails {
             activityDetails.removeFields()
-            self.activity_details = activityDetails
+            self.log_details = activityDetails
         } else {
-            self.activity_details = nil
+            self.log_details = nil
         }
     }
     
@@ -315,11 +333,11 @@ struct TripEditor: TimeBound, EditorProtocol, LinkedParent {
     var pathMetrics: PathMetrics?
     var geojsonTrack: GeoJSONLineString?
     
-    var fitFilePath: String?
+    var linkedFilePaths: [String] = []
     
     var amDriver: Bool
     var details: String?
-    var decodedActivityDetails: ActivityDetails?
+    var decodedLogDetails: LogDetails?
     
     var persons: [Person] = []
     var personRids: [Int] = []
@@ -353,11 +371,11 @@ struct TripEditor: TimeBound, EditorProtocol, LinkedParent {
         self.pathMetrics = trip.pathMetrics
         self.geojsonTrack = trip.geojsonTrack
         
-        self.fitFilePath = trip.fitFilePath
+        self.linkedFilePaths = trip.linkedFilePaths
         
         self.amDriver = trip.amDriver
         self.details = trip.details
-        self.decodedActivityDetails = trip.decodedActivityDetails
+        self.decodedLogDetails = trip.decodedLogDetails
         
         self.persons = trip.persons
         self.personRids = trip.personRids
@@ -369,8 +387,8 @@ struct TripEditor: TimeBound, EditorProtocol, LinkedParent {
         trip.timeEnd = timeEnd
         trip.amDriver = amDriver
         trip.details = details
-        trip.decodedActivityDetails = decodedActivityDetails
-        trip.fitFilePath = fitFilePath
+        trip.decodedLogDetails = decodedLogDetails
+        trip.linkedFilePaths = linkedFilePaths
         
         trip.parentInstance = parentInstance
         trip.parentInstanceRid = parentInstance?.rid ?? parentInstanceRid
@@ -400,8 +418,11 @@ extension Trip {
         let tripStart: Date
         let tripEnd: Date?
         
-        if calendar.isDateInToday(filterDate) {
-            tripStart = Date()
+        let now = Date.now
+        let isToday = calendar.isDateInToday(filterDate) || (calendar.isDateInYesterday(filterDate) && calendar.component(.hour, from: now) < 3 && SettingsStore.shared.appMode == .live)
+        
+        if isToday || parent.timeEnd == nil {
+            tripStart = now
             tripEnd = nil
         } else {
             tripStart = parent.timeStart.addingTimeInterval(1)
@@ -424,6 +445,11 @@ extension Trip {
         newTrip.setParent(parent)
         context.insert(newTrip)
         try? context.save()
+        if newTrip.timeEnd == nil {
+            Task { @MainActor in
+                await TripLiveActivityService.shared.syncWithOngoingTrip(in: context)
+            }
+        }
         return newTrip
     }
 }

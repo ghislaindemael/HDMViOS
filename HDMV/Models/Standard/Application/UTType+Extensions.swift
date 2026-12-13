@@ -12,4 +12,8 @@ extension UTType {
     static var gpx: UTType {
         UTType(importedAs: "com.topografix.gpx")
     }
+    
+    static var fit: UTType {
+        UTType(filenameExtension: "fit") ?? .data
+    }
 }

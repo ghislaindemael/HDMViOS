@@ -42,12 +42,14 @@ struct PlaceDisplayView: View {
     }
     
     var body: some View {
-        HStack {
+        HStack(spacing: 6) {
             if let place = place {
-                if showMapPin {
+                if let icon = place.resolvedPlaceType?.icon, !icon.isEmpty {
+                    IconView(iconString: icon, size: showMapPin ? 22 : 16)
+                } else if showMapPin {
                     IconView(iconString: "mappin.circle")
                 }
-                let cityName = place.city?.name ?? "—"
+                let cityName = place.resolvedCity?.name ?? "—"
                 
                 Text("\(cityName) – \(place.name)")
 

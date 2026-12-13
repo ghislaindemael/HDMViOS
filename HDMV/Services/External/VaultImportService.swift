@@ -43,8 +43,13 @@ class VaultImportService: ObservableObject {
             let fileExtension = safeLocalURL.pathExtension.lowercased()
             
             if fileExtension == "fit" {
-                self.isShowingVaultLinker = true
-                print("VaultImportService: Successfully routed .fit file to Vault Linker.")
+                if FITParserService.shared.parse(url: safeLocalURL) != nil {
+                    self.isShowingGPXImporter = true
+                    print("VaultImportService: Successfully routed GPS .fit file to Track Importer.")
+                } else {
+                    self.isShowingVaultLinker = true
+                    print("VaultImportService: Routed non-GPS .fit file to Vault Linker.")
+                }
             } else if fileExtension == "gpx" {
                 self.isShowingGPXImporter = true
                 print("VaultImportService: Successfully routed .gpx file to GPX Importer.")

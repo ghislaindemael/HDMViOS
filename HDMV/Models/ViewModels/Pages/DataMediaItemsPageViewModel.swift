@@ -59,6 +59,14 @@ class DataMediaItemsPageViewModel: BasePageViewModel {
         }
     }
     
+    func fetchArchivedFromServer() async {
+        await executeFetchArchived(refreshAction: refreshFromServer)
+    }
+    
+    func purgeArchivedFromCache() {
+        executePurgeArchived(type: DataMediaItem.self, context: modelContext, fetchAction: fetchFromCache)
+    }
+    
     func uploadLocalChanges() async {
         isLoading = true
         defer { isLoading = false }
@@ -74,8 +82,11 @@ class DataMediaItemsPageViewModel: BasePageViewModel {
     // MARK: User Actions
     
     func createItem() {
-        guard let context = modelContext else { return }
-        let newItem = DataMediaItem.create(in: context)
-        items.append(newItem)
+        if super.createPlaceholderIfNeeded(
+            factory: { DataMediaItem(syncStatus: .unsynced) },
+            sortDescriptors: [SortDescriptor(\.name)]
+        ) != nil {
+            fetchFromCache()
+        }
     }
 }

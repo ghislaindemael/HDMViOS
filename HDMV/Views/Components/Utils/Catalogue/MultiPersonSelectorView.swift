@@ -21,7 +21,7 @@ struct MultiPersonSelectorView: View {
             if allPersons.isEmpty {
                 ContentUnavailableView("No People", systemImage: "person.slash", description: Text("Add cached people in the Contacts tab first."))
             } else {
-                ForEach(allPersons) { person in
+                ForEach(allPersons.filter { !$0.isTodo || selectedPersons.contains($0) }) { person in
                     Button {
                         toggleSelection(for: person)
                     } label: {
@@ -48,6 +48,10 @@ struct MultiPersonSelectorView: View {
         if let index = selectedPersons.firstIndex(of: person) {
             selectedPersons.remove(at: index)
         } else {
+            // Picking a real person replaces the TODO placeholder.
+            if !person.isTodo {
+                selectedPersons.removeAll { $0.isTodo }
+            }
             selectedPersons.append(person)
         }
     }

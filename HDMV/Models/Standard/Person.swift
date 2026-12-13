@@ -11,7 +11,7 @@ import SwiftData
 @Model
 final class Person: CatalogueModel, EditableModel, CachableObject {
     @Attribute(.unique) var rid: Int?
-    var slug: String
+    @Attribute(.unique) var slug: String
     var name: String
     var familyName: String
     var surname: String?
@@ -44,7 +44,7 @@ final class Person: CatalogueModel, EditableModel, CachableObject {
         familyName: String = "unset",
         surname: String? = nil,
         birthdate: Date? = nil,
-        cache: Bool = true,
+        cache: Bool = false,
         archived: Bool = false,
         syncStatus: SyncStatus = .unsynced
     ) {
@@ -60,7 +60,7 @@ final class Person: CatalogueModel, EditableModel, CachableObject {
     }
     
     convenience init(fromDto dto: DTO){
-        self.init()
+        self.init(cache: false)
         self.rid = dto.id
         self.slug = dto.slug
         self.name = dto.name

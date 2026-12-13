@@ -2,46 +2,35 @@ import SwiftUI
 import SwiftData
 
 @MainActor
-class DataFoodItemsPageViewModel: ObservableObject {
-    private var modelContext: ModelContext?
-    @Published var isLoading: Bool = false
-    private var syncer: DataFoodItemSyncer?
+class DataFoodItemsPageViewModel: BasePageViewModel {
+    var syncer: AnySyncer?
+    var sortDescriptors: [SortDescriptor<DataFoodItem>] = [SortDescriptor(\.name)]
     
-    func setup(modelContext: ModelContext) {
-        self.modelContext = modelContext
+    override func setup(modelContext: ModelContext) {
+        super.setup(modelContext: modelContext)
         self.syncer = DataFoodItemSyncer(modelContext: modelContext)
     }
     
     func refreshFromServer() async {
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            try await syncer?.pullChanges()
-        } catch {
-            print("Error refreshing DataFoodItem: \(error)")
-        }
+        _ = await super.refreshFromServer(syncer: syncer, sortDescriptors: sortDescriptors)
     }
     
     func uploadLocalChanges() async {
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            try await syncer?.pushChanges()
-        } catch {
-            print("Error uploading DataFoodItem: \(error)")
-        }
+        _ = await super.uploadLocalChanges(syncer: syncer, sortDescriptors: sortDescriptors)
+    }
+    
+    func fetchArchivedFromServer() async {
+        _ = await super.fetchArchivedFromServer(syncer: syncer, sortDescriptors: sortDescriptors)
+    }
+    
+    func purgeArchivedFromCache() {
+        _ = super.purgeArchivedFromCache(sortDescriptors: sortDescriptors)
     }
     
     func createItem() {
-        guard let context = modelContext else { return }
-        let newItem = DataFoodItem()
-        context.insert(newItem)
-        try? context.save()
-    }
-    
-    func updateModel(_ model: DataFoodItem, modifier: (DataFoodItem) -> Void) {
-        modifier(model)
-        model.markAsModified()
-        try? modelContext?.save()
+        _ = super.createPlaceholderIfNeeded(
+            factory: { DataFoodItem(syncStatus: .unsynced) },
+            sortDescriptors: sortDescriptors
+        )
     }
 }

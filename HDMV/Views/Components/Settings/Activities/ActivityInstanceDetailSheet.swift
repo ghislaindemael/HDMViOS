@@ -13,6 +13,8 @@ struct ActivityInstanceDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     
     @StateObject var viewModel: ActivityInstanceDetailSheetViewModel
+    @State private var isShowingOptionSelector: Bool = false
+    @State private var isShowingOneTimePlaceSheet: Bool = false
     
     let instance: ActivityInstance
     
@@ -36,29 +38,26 @@ struct ActivityInstanceDetailSheet: View {
         NavigationView {
             Form {
                 
-                TimeSection(editor: $viewModel.editor)
+                TimeSection(
+                    editor: $viewModel.editor,
+                    startTimeZone: viewModel.editor.resolvedStartTimeZone(for: instance, in: modelContext),
+                    endTimeZone: viewModel.editor.resolvedEndTimeZone(for: instance, in: modelContext)
+                )
                 
                 basicsSection
                 detailsSection
-                if let activity = selectedActivity {
-                    DynamicOptionsSection(
-                        mappings: activity.optionMappings,
-                        decodedActivityDetails: $viewModel.editor.decodedActivityDetails
-                    )
-                    
-                    if activity.canLogDetails() {
-                        specializedDetailsSection
-                    }
+                DynamicOptionsSection(
+                    mappings: selectedActivity?.optionMappings ?? [],
+                    decodedLogDetails: $viewModel.editor.decodedLogDetails,
+                    isShowingOptionSelector: $isShowingOptionSelector
+                )
+                
+                if let activity = selectedActivity, activity.canLogDetails() {
+                    specializedDetailsSection
                 }
                 
                 
-                HierarchySectionView(
-                    model: instance,
-                    hasParent: !viewModel.editor.hasNoParent(),
-                    onRemoveFromParent: {
-                        viewModel.editor.clearParents()
-                    }
-                )
+                HierarchySectionView(model: instance, editor: $viewModel.editor)
                 
                 OrphanLogItemConnector(
                     parent: instance,
@@ -73,6 +72,14 @@ struct ActivityInstanceDetailSheet: View {
                 viewModel.onDone()
                 dismiss()
             }
+            .dynamicOptionSelectorSheet(
+                isPresented: $isShowingOptionSelector,
+                mappings: selectedActivity?.optionMappings ?? [],
+                decodedLogDetails: $viewModel.editor.decodedLogDetails
+            )
+        }
+        .sheet(isPresented: $isShowingOneTimePlaceSheet) {
+            OneTimePlaceSheet(placeDetails: detailsPlaceDetailsBinding)
         }
     }
     
@@ -114,16 +121,7 @@ struct ActivityInstanceDetailSheet: View {
                 }
             }
             
-            NavigationLink {
-                MultiLifeContextSelector(selectedContexts: $viewModel.editor.contextRids)
-            } label: {
-                HStack {
-                    Text("Contexts")
-                    Spacer()
-                    Text("\(viewModel.editor.contextRids.count) selected")
-                        .foregroundStyle(viewModel.editor.contextRids.isEmpty ? .secondary : .primary)
-                }
-            }
+            LifeContextSelectorLink(selectedContexts: $viewModel.editor.contextRids)
         }
     }
     
@@ -141,42 +139,91 @@ struct ActivityInstanceDetailSheet: View {
     private var specializedDetailsSection: some View {
         Group {
             if selectedActivity!.can(.log_food) {
-                Section(header: headerView("Food Details")) {
-                    FoodDetailsEditView(metadata: $viewModel.editor.decodedActivityDetails)
-                }
+                FoodDetailsEditView(metadata: $viewModel.editor.decodedLogDetails)
             }
             
             if selectedActivity!.can(.log_media) {
                 Section(header: headerView("Media Items")) {
-                    MediaDetailsEditView(metadata: $viewModel.editor.decodedActivityDetails)
+                    MediaDetailsEditView(metadata: $viewModel.editor.decodedLogDetails)
                 }
             }
             
             if !selectedActivity!.cannot(.link_place) {
-                Section(header: headerView("Place")) {
-                    PlaceSelectorView(
-                        selectedPlace: detailsPlaceBinding,
-                        linkedPlaceRid: viewModel.editor.decodedActivityDetails?.place?.placeId
-                    )
+                Section(header:
+                    Text("Place")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onLongPressGesture(minimumDuration: 0.4) {
+                            let generator = UIImpactFeedbackGenerator(style: .medium)
+                            generator.impactOccurred()
+                            isShowingOneTimePlaceSheet = true
+                        }
+                ) {
+                    if let oneTime = viewModel.editor.decodedLogDetails?.place, oneTime.isOneTimePlace {
+                        Button {
+                            isShowingOneTimePlaceSheet = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "mappin.and.ellipse")
+                                    .foregroundStyle(.orange)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(oneTime.customName ?? "One-Time Place")
+                                        .foregroundStyle(.primary)
+                                    Text("One-time place • Tap to edit")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "pencil")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } else {
+                        PlaceSelectorView(
+                            selectedPlace: detailsPlaceBinding,
+                            linkedPlaceRid: viewModel.editor.decodedLogDetails?.place?.placeId,
+                            selectedActivity: selectedActivity,
+                            targetDate: viewModel.editor.timeStart
+                        )
+                    }
                 }
             }
         }
     }
     
+    private var detailsPlaceDetailsBinding: Binding<PlaceDetails?> {
+        Binding<PlaceDetails?>(
+            get: { viewModel.editor.decodedLogDetails?.place },
+            set: { newDetails in
+                if viewModel.editor.decodedLogDetails == nil {
+                    viewModel.editor.decodedLogDetails = LogDetails()
+                }
+                viewModel.editor.decodedLogDetails?.place = newDetails
+            }
+        )
+    }
+    
     private var detailsPlaceBinding: Binding<Place?> {
         Binding<Place?>(
             get: {
-                viewModel.editor.decodedActivityDetails?.place?.place
+                viewModel.editor.decodedLogDetails?.place?.place
             },
             set: { newPlace in
-                if viewModel.editor.decodedActivityDetails == nil {
-                    viewModel.editor.decodedActivityDetails = ActivityDetails()
+                if viewModel.editor.decodedLogDetails == nil {
+                    viewModel.editor.decodedLogDetails = LogDetails()
                 }
-                if viewModel.editor.decodedActivityDetails?.place == nil {
-                    viewModel.editor.decodedActivityDetails?.place = PlaceDetails()
+                if viewModel.editor.decodedLogDetails?.place == nil {
+                    viewModel.editor.decodedLogDetails?.place = PlaceDetails()
                 }
-                viewModel.editor.decodedActivityDetails?.place?.place = newPlace
-                viewModel.editor.decodedActivityDetails?.place?.placeId = newPlace?.rid
+                viewModel.editor.decodedLogDetails?.place?.place = newPlace
+                viewModel.editor.decodedLogDetails?.place?.placeId = newPlace?.rid
+                if newPlace != nil {
+                    viewModel.editor.decodedLogDetails?.place?.customName = nil
+                    viewModel.editor.decodedLogDetails?.place?.cityId = nil
+                    viewModel.editor.decodedLogDetails?.place?.placeTypeId = nil
+                    viewModel.editor.decodedLogDetails?.place?.coordinates = nil
+                }
             }
         )
     }

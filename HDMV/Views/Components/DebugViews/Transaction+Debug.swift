@@ -52,7 +52,19 @@ extension Transaction: DebugViewable {
                 Text("Bank Amount: \(bankAmount.formatted()) \(bankCurrency)")
             }
             
-            Text("Is Cash: \(isCash ? "Yes" : "No")")
+            if let sourceAccountRid {
+                Text("Source Account RID: \(sourceAccountRid) (\(sourceAccount != nil ? "✅ Loaded" : "❌ Missing"))")
+            } else {
+                Text("Source Account RID: Unset")
+                    .foregroundStyle(.secondary)
+            }
+            
+            if let targetAccountRid {
+                Text("Target Account RID: \(targetAccountRid) (\(targetAccount != nil ? "✅ Loaded" : "❌ Missing"))")
+            } else {
+                Text("Target Account RID: Unset")
+                    .foregroundStyle(.secondary)
+            }
             
             Divider()
             
@@ -63,13 +75,6 @@ extension Transaction: DebugViewable {
                 Text("Type RID: Unset")
                     .bold()
                     .foregroundStyle(.red)
-            }
-            
-            if let payerRid {
-                Text("Payer RID: \(payerRid) (\(payer != nil ? "✅ Loaded" : "❌ Missing"))")
-            } else {
-                Text("Payer RID: Unset")
-                    .foregroundStyle(.orange)
             }
             
             if let parentInstanceRid {

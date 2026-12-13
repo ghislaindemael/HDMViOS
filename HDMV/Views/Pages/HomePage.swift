@@ -74,6 +74,15 @@ struct HomePage: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .padding(.horizontal)
                     
+                    // MARK: - Missing Agenda Days Block
+                    MissingAgendaPanelView(
+                        lookbackDays: 14,
+                        onSelectDay: { day in
+                            appNavigator.selectedDate = day
+                            appNavigator.selectedTab = .agenda
+                        }
+                    )
+                    
                 }
                 .padding(.vertical)
             }

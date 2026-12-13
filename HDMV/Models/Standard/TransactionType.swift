@@ -10,11 +10,11 @@ import SwiftData
 import SwiftUI
 
 @Model
-final class TransactionType: Identifiable, Hashable, SyncableModel, EditableModel, CachableObject {
+final class TransactionType: Identifiable, Hashable, SyncableModel, EditableModel, CachableObject, CatalogueModel {
     
-    var rid: Int?
+    @Attribute(.unique) var rid: Int?
     var name: String
-    var slug: String
+    @Attribute(.unique) var slug: String
     var parentRid: Int?
     var parent: TransactionType? {
         didSet {
@@ -23,6 +23,9 @@ final class TransactionType: Identifiable, Hashable, SyncableModel, EditableMode
     }
     @Relationship(deleteRule: .nullify, inverse: \TransactionType.parent)
     var children: [TransactionType] = []
+    
+    @Relationship(deleteRule: .cascade, inverse: \DataLogOptionMapping.transactionType)
+    var optionMappings: [DataLogOptionMapping] = []
     var icon: String?
     var cache: Bool = true
     var archived: Bool = false

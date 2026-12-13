@@ -9,7 +9,10 @@ import SwiftUI
 import SwiftData
 
 struct QuoteRowView: View {
+    @Environment(\.modelContext) private var modelContext
     let quote: Quote
+    var selectedDate: Date? = nil
+    var showParentBadge: Bool = false
     
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -19,9 +22,13 @@ struct QuoteRowView: View {
                     size: 24,
                     tint: .primary
                 )
-                Text(quote.timeStart.formatted(date: .omitted, time: .shortened))
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                DateDisplayView(
+                    date: quote.timeStart,
+                    selectedDate: selectedDate ?? quote.timeStart,
+                    timeZone: quote.resolvedStartTimeZone(in: modelContext)
+                )
+                .font(.subheadline)
+                .foregroundColor(.secondary)
                 Spacer()
                 SyncStatusIndicator(status: quote.syncStatus)
             }
@@ -48,8 +55,18 @@ struct QuoteRowView: View {
                 }
             }
             
-            if let mediaItem = quote.mediaItem {
-                DataMediaItemPillView(mediaItem: mediaItem, progress: quote.mediaProgress)
+            if showParentBadge {
+                ParentBadgeRowView(
+                    parentInstance: quote.parentInstance,
+                    parentTrip: quote.parentTrip,
+                    parentInteraction: quote.parentInteraction
+                )
+            }
+            
+            LifeContextsDisplayView(contextRids: quote.contextRids)
+            
+            if let data = quote.mediaDetailsData, let details = try? JSONDecoder().decode(MediaDetails.self, from: data) {
+                DataMediaItemPillView(itemId: details.itemId, mediaDetails: details)
             }
         }
         .padding()

@@ -15,3 +15,7 @@
 
 /Config/*
 .antigravitycli/
+docs/
+
+*.idea
+.DS_Store

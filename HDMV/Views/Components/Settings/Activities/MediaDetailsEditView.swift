@@ -11,7 +11,7 @@ import SwiftData
 
 
 struct MediaDetailsEditView: View {
-    @Binding var metadata: ActivityDetails?
+    @Binding var metadata: LogDetails?
     
     @Query(sort: \DataMediaItem.name) private var allMediaItems: [DataMediaItem]
     
@@ -91,7 +91,7 @@ struct MediaDetailsEditView: View {
     
     private func addBlankMedia() {
         if metadata == nil {
-            metadata = ActivityDetails()
+            metadata = LogDetails()
         }
         if metadata?.media == nil {
             metadata?.media = []
@@ -111,7 +111,7 @@ struct MediaDetailsEditView: View {
 
 
 struct MediaItemEditorSheet: View {
-    @Binding var metadata: ActivityDetails?
+    @Binding var metadata: LogDetails?
     let index: Int
     
     let allMediaItems: [DataMediaItem]
@@ -119,7 +119,15 @@ struct MediaItemEditorSheet: View {
     
     @Environment(\.dismiss) private var dismiss
     @State private var localProgress: String = ""
+    @State private var localSeason: Int?
+    @State private var localEpisode: Int?
+    @State private var localTome: Int?
+    @State private var localPercentage: Int?
+    @State private var localTime: Int?
+    
     @State private var localItemId: Int = 0
+    
+    @State private var hasInitialized = false
     
     var body: some View {
         NavigationView {
@@ -145,7 +153,27 @@ struct MediaItemEditorSheet: View {
                     }
                 }
                 
-                Section("Progress") {
+                Section("Structured Tracking") {
+                    HStack {
+                        TextField("Season", value: $localSeason, format: .number)
+                            .keyboardType(.numberPad)
+                        Divider()
+                        TextField("Episode", value: $localEpisode, format: .number)
+                            .keyboardType(.numberPad)
+                    }
+                    TextField("Tome / Volume", value: $localTome, format: .number)
+                        .keyboardType(.numberPad)
+                    
+                    HStack {
+                        TextField("Completion %", value: $localPercentage, format: .number)
+                            .keyboardType(.numberPad)
+                        Divider()
+                        TextField("Time (mins)", value: $localTime, format: .number)
+                            .keyboardType(.numberPad)
+                    }
+                }
+                
+                Section("Custom Notes / Progress") {
                     TextEditor(text: $localProgress)
                         .frame(minHeight: 100)
                 }
@@ -166,18 +194,35 @@ struct MediaItemEditorSheet: View {
                 }
             }
             .onAppear {
-                if let detail = metadata?.media?[safe: index] {
-                    localProgress = detail.progress ?? ""
-                    localItemId = detail.itemId
+                if !hasInitialized {
+                    if let detail = metadata?.media?[safe: index] {
+                        localProgress = detail.progress ?? ""
+                        localSeason = detail.season
+                        localEpisode = detail.episode
+                        localTome = detail.tome
+                        localPercentage = detail.percentage
+                        localTime = detail.time
+                        localItemId = detail.itemId
+                    }
+                    hasInitialized = true
                 }
             }
         }
     }
     
     private func saveChanges() {
-        if metadata?.media != nil && index < (metadata?.media?.count ?? 0) {
-            metadata?.media?[index].progress = localProgress.isEmpty ? nil : localProgress
-            metadata?.media?[index].itemId = localItemId
+        if var tempMetadata = metadata,
+           var tempMedia = tempMetadata.media,
+           index < tempMedia.count {
+            tempMedia[index].progress = localProgress.isEmpty ? nil : localProgress
+            tempMedia[index].season = localSeason
+            tempMedia[index].episode = localEpisode
+            tempMedia[index].tome = localTome
+            tempMedia[index].percentage = localPercentage
+            tempMedia[index].time = localTime
+            tempMedia[index].itemId = localItemId
+            tempMetadata.media = tempMedia
+            metadata = tempMetadata
         }
     }
 }

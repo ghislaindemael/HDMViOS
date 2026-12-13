@@ -3,7 +3,7 @@ import SwiftData
 
 @Model
 final class DataFoodRecipe: Identifiable, Hashable, CatalogueModel, TreeSelectable {
-    var rid: Int?
+    @Attribute(.unique) var rid: Int?
     var name: String
     var parentId: Int?
     var parent: DataFoodRecipe? {
@@ -69,7 +69,7 @@ final class DataFoodRecipe: Identifiable, Hashable, CatalogueModel, TreeSelectab
     }
     
     func isValid() -> Bool {
-        return name != "Unset" && !name.isEmpty
+        return name.isNotUnset()
     }
     
     var hasUnsyncedChanges: Bool { return self.syncStatus != .synced }

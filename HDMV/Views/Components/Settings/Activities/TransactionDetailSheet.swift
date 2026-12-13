@@ -5,7 +5,70 @@ struct TransactionDetailSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     
+    @Query(FetchDescriptor<DataBankAccount>(
+        predicate: #Predicate { $0.cache == true && $0.archived == false },
+        sortBy: [SortDescriptor(\.name)]
+    )) private var bankAccounts: [DataBankAccount]
+    @Query(filter: #Predicate<DataLogOption> { $0.archived == false }) private var allOptions: [DataLogOption]
     @StateObject var viewModel: TransactionDetailSheetViewModel
+    @State private var isShowingOptionSelector: Bool = false
+    @State private var isShowingBankAccountsSheet: Bool = false
+    
+    private var selectableBankAccounts: [DataBankAccount] {
+        bankAccounts.filter { $0.name.isNotUnset() }
+    }
+    
+    private func bankAccountLabel(for account: DataBankAccount?) -> String {
+        guard let account else { return "None" }
+        if !selectableBankAccounts.contains(where: { $0.id == account.id }) {
+            return account.cache ? account.name : "\(account.name) (Uncached)"
+        }
+        return account.name
+    }
+    
+    @ViewBuilder
+    private func bankAccountPicker(title: String, selection: Binding<DataBankAccount?>) -> some View {
+        LabeledContent(title) {
+            Menu {
+                Picker(title, selection: selection) {
+                    Text("None").tag(DataBankAccount?(nil))
+                    if let selected = selection.wrappedValue,
+                       !selectableBankAccounts.contains(where: { $0.id == selected.id }) {
+                        Text(selected.cache ? selected.name : "\(selected.name) (Uncached)")
+                            .tag(DataBankAccount?(selected))
+                    }
+                    ForEach(selectableBankAccounts) { account in
+                        Text(account.name).tag(DataBankAccount?(account))
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                
+                Divider()
+                Button {
+                    isShowingBankAccountsSheet = true
+                } label: {
+                    Label("Show all bank accounts", systemImage: "list.bullet")
+                }
+            } label: {
+                let label = bankAccountLabel(for: selection.wrappedValue)
+                HStack(spacing: 4) {
+                    Text(label)
+                        .lineLimit(1)
+                        .id(label)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .foregroundStyle(.primary)
+                .transaction { $0.animation = nil }
+            }
+        }
+    }
+    
+    private var globalTransactionOptions: [DataLogOption] {
+        allOptions.filter { $0.config?.isForTransaction == true }
+    }
     
     private var isStandardCurrency: Bool {
         let cur = viewModel.editor.currency ?? "CHF"
@@ -17,7 +80,10 @@ struct TransactionDetailSheet: View {
         return cur == "CHF" || cur == "EUR"
     }
     
+    let transaction: Transaction
+    
     init(transaction: Transaction, modelContext: ModelContext) {
+        self.transaction = transaction
         _viewModel = StateObject(wrappedValue: TransactionDetailSheetViewModel(
             model: transaction,
             modelContext: modelContext
@@ -25,11 +91,11 @@ struct TransactionDetailSheet: View {
     }
     
     // MARK: - The Magic Fix for Disappearing Decimals
-    private func decimalBinding(for value: Binding<Decimal?>) -> Binding<String> {
+    private func decimalBinding(for value: Binding<Double?>) -> Binding<String> {
         Binding(
             get: {
-                if let decimal = value.wrappedValue {
-                    return NSDecimalNumber(decimal: decimal).stringValue
+                if let doubleVal = value.wrappedValue {
+                    return String(format: "%.2f", doubleVal)
                 }
                 return ""
             },
@@ -37,8 +103,8 @@ struct TransactionDetailSheet: View {
                 let sanitized = newValue.replacingOccurrences(of: ",", with: ".")
                 if sanitized.isEmpty {
                     value.wrappedValue = nil
-                } else if let newDecimal = Decimal(string: sanitized) {
-                    value.wrappedValue = newDecimal
+                } else if let newDouble = Double(sanitized) {
+                    value.wrappedValue = newDouble
                 }
             }
         )
@@ -50,14 +116,17 @@ struct TransactionDetailSheet: View {
                 
                 // MARK: - 1. Time & Details
                 Section("Basics") {
+                    let txTZ = transaction.resolvedStartTimeZone(in: modelContext)
                     FullTimePicker(
                         label: "Transaction Date",
-                        selection: $viewModel.editor.timeStart
+                        selection: $viewModel.editor.timeStart,
+                        timeZone: txTZ
                     )
                     
                     FullTimePicker(
                         label: "Execution Date",
-                        selection: $viewModel.editor.executionDate
+                        selection: $viewModel.editor.executionDate,
+                        timeZone: txTZ
                     )
                     
                     TextField("Description / Notes", text: Binding(
@@ -84,19 +153,17 @@ struct TransactionDetailSheet: View {
                         }
                     }
                     
-                    NavigationLink {
-                        MultiLifeContextSelector(selectedContexts: $viewModel.editor.contextRids)
-                    } label: {
-                        HStack {
-                            Text("Contexts")
-                            Spacer()
-                            Text("\(viewModel.editor.contextRids.count) selected")
-                                .foregroundStyle(viewModel.editor.contextRids.isEmpty ? .secondary : .primary)
-                        }
-                    }
+                    LifeContextSelectorLink(selectedContexts: $viewModel.editor.contextRids)
                     
-                    PersonSelectorView(selectedPerson: $viewModel.editor.payer)
                 }
+                
+                // MARK: - 2.5 Log Options
+                DynamicOptionsSection(
+                    mappings: viewModel.editor.type?.optionMappings.filter { !$0.archived } ?? [],
+                    globalOptions: globalTransactionOptions,
+                    decodedLogDetails: $viewModel.editor.decodedLogDetails,
+                    isShowingOptionSelector: $isShowingOptionSelector
+                )
                 
                 // MARK: - 3. Primary Amount
                 Section("Primary Amount") {
@@ -147,7 +214,12 @@ struct TransactionDetailSheet: View {
                         }
                     }
                     
-                    Toggle("Paid in Cash", isOn: $viewModel.editor.isCash)
+                }
+                
+                // MARK: - 3.5 Accounts
+                Section("Accounts") {
+                    bankAccountPicker(title: "Source Account", selection: $viewModel.editor.sourceAccount)
+                    bankAccountPicker(title: "Target Account", selection: $viewModel.editor.targetAccount)
                 }
                 
                 // MARK: - 4. Advanced Accounting
@@ -209,21 +281,23 @@ struct TransactionDetailSheet: View {
                         }
                     }
                 }
+                
+                HierarchySectionView(model: transaction, editor: $viewModel.editor)
             }
             .navigationTitle("Edit Transaction")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                        
-                        viewModel.onDone()
-                        dismiss()
-                    }
-                }
+            .standardSheetToolbar {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                viewModel.onDone()
+            }
+            .dynamicOptionSelectorSheet(
+                isPresented: $isShowingOptionSelector,
+                mappings: viewModel.editor.type?.optionMappings.filter { !$0.archived } ?? [],
+                globalOptions: globalTransactionOptions,
+                decodedLogDetails: $viewModel.editor.decodedLogDetails
+            )
+            .sheet(isPresented: $isShowingBankAccountsSheet) {
+                DataBankAccountsPage(isSheet: true)
             }
         }
     }

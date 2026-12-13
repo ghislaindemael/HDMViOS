@@ -11,9 +11,15 @@ import Foundation
 import SwiftData
 
 
+/// A type-erased protocol for generic sync operations.
+protocol AnySyncer: AnyObject {
+    func pullChanges(date: Date?) async throws
+    func pushChanges() async throws
+}
+
 /// An abstract base class for syncing a specific SwiftData model with a remote server.
 @MainActor
-class BaseSyncer<Model, DTO, Payload>
+class BaseSyncer<Model, DTO, Payload>: AnySyncer
 where
 Model: SyncableModel & Identifiable & PersistentModel,
 DTO: Codable & Identifiable,
@@ -46,22 +52,52 @@ Payload.Model == Model
     
     /// Pushes local creations, updates, and deletions to the server.
     func pushChanges() async throws {
+        guard NetworkMonitor.shared.isConnected else {
+            print("⚠️ BaseSyncer: Skipping push, no network connection.")
+            return
+        }
+        
         let unsyncedItems = try fetchLocalModels(with: SyncStatus.unsynced)
         let localItems = try fetchLocalModels(with: SyncStatus.local)
         let failedItems = try fetchLocalModels(with: SyncStatus.failed)
         
-        let itemsToSync = unsyncedItems + localItems + failedItems
+        var itemsToSync = unsyncedItems + localItems + failedItems
+        
+        if Model.self is any LinkedParent.Type {
+            itemsToSync.sort { a, b in
+                func depth(of item: Model) -> Int {
+                    guard let linked = item as? any LinkedParent else { return 0 }
+                    var d = 0
+                    var curInstance = linked.parentInstance
+                    var curTrip = linked.parentTrip
+                    while (curInstance != nil || curTrip != nil) && d < 20 {
+                        d += 1
+                        let nextTrip = curInstance?.parentTrip ?? curTrip?.parentTrip
+                        let nextInstance = curInstance?.parentInstance ?? curTrip?.parentInstance
+                        curTrip = nextTrip
+                        curInstance = nextInstance
+                    }
+                    return d
+                }
+                return depth(of: a) < depth(of: b)
+            }
+        }
         
         print("🔍 PUSH CHECK [\(Model.self)]:")
         print("   - Unsynced (New): \(unsyncedItems.count)")
         print("   - Local (Edited): \(localItems.count)")
         print("   - Failed (Retry): \(failedItems.count)")
+        if !failedItems.isEmpty {
+            for item in failedItems {
+                print("   ⚠️ Failed item: \(item)")
+            }
+        }
         
         guard !itemsToSync.isEmpty else { return }
         
         for item in itemsToSync {
             guard let payload = Payload(from: item) else {
-                print("Invalid payload for: \(item.id)")
+                print("⚠️ Invalid payload for item: \(item)")
                 continue
             }
             
@@ -78,7 +114,7 @@ Payload.Model == Model
                 }
             } catch {
                 item.syncStatus = .failed
-                print("❌ Failed to sync item \(item.id): \(error)")
+                print("❌ Failed to sync item \(item): \(error)")
             }
         }
         try modelContext.save()
@@ -92,7 +128,7 @@ Payload.Model == Model
         let allLocalModels = try modelContext.fetch(FetchDescriptor<Model>())
         
         let relevantLocalModels: [Model]
-        if let filterDate = date, Model.self is any TimeTrackable.Type {
+        if let filterDate = date, Model.self is any TimeBound.Type {
             let calendar = Calendar.current
             let startOfDay = calendar.startOfDay(for: filterDate)
             guard let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) else {
@@ -101,9 +137,9 @@ Payload.Model == Model
             let future = Date.distantFuture
             
             relevantLocalModels = allLocalModels.filter { model in
-                if let timeTrackableModel = model as? any TimeTrackable {
-                    return timeTrackableModel.timeStart < endOfDay &&
-                    (timeTrackableModel.timeEnd ?? future) > startOfDay
+                if let timeBoundModel = model as? any TimeBound {
+                    return timeBoundModel.timeStart < endOfDay &&
+                    (timeBoundModel.timeEnd ?? future) > startOfDay
                 }
                 return false
             }
@@ -207,26 +243,23 @@ Payload.Model == Model
     ) throws {
         
         let allChildren = try modelContext.fetch(FetchDescriptor<Child>())
+        var fixedCount = 0
         
-        let childrenToFix = allChildren.filter { child in
-            guard let rid = child[keyPath: ridKeyPath] else {
-                return false
-            }
+        for var child in allChildren {
+            guard let rid = child[keyPath: ridKeyPath] else { continue }
             
-            if let currentParent = child[keyPath: relationshipKeyPath] {
-                return currentParent.rid != rid
-            } else {
-                return true
+            let targetParent = lookupMap[rid]
+            let currentParent = child[keyPath: relationshipKeyPath]
+            
+            // Compare persistentModelIDs to avoid faulting invalidated models
+            if currentParent?.persistentModelID != targetParent?.persistentModelID {
+                child[keyPath: relationshipKeyPath] = targetParent
+                fixedCount += 1
             }
         }
         
-        if childrenToFix.isEmpty { return }
-        
-        print("Resolving \(childrenToFix.count) broken relationships for \(Child.self) -> \(Parent.self)")
-        
-        for var child in childrenToFix {
-            guard let rid = child[keyPath: ridKeyPath] else { continue }
-            child[keyPath: relationshipKeyPath] = lookupMap[rid]
+        if fixedCount > 0 {
+            print("Resolved \(fixedCount) broken relationships for \(Child.self) -> \(Parent.self)")
         }
     }
     
@@ -245,18 +278,19 @@ Payload.Model == Model
             let rids = child[keyPath: ridArrayKeyPath]
             let currentParents = child[keyPath: relationshipKeyPath]
             
-            let currentParentRids = Set(currentParents.compactMap { $0.rid })
-            let targetParentRids = Set(rids)
+            let targetParents = rids.compactMap { lookupMap[$0] }
             
-            if currentParentRids != targetParentRids {
-                let resolvedParents = rids.compactMap { lookupMap[$0] }
-                child[keyPath: relationshipKeyPath] = resolvedParents
+            let currentIDs = Set(currentParents.map { $0.persistentModelID })
+            let targetIDs = Set(targetParents.map { $0.persistentModelID })
+            
+            if currentIDs != targetIDs {
+                child[keyPath: relationshipKeyPath] = targetParents
                 fixedCount += 1
             }
         }
         
         if fixedCount > 0 {
-            print("Resolving \(fixedCount) broken relationships for \(Child.self) -> [\(Parent.self)]")
+            print("Resolved \(fixedCount) broken relationships for \(Child.self) -> [\(Parent.self)]")
         }
     }
     

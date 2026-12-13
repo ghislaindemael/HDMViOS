@@ -19,6 +19,7 @@ struct ParentModelHierarchyView: View {
     @Binding var instanceToEdit: ActivityInstance?
     @Binding var tripToEdit: Trip?
     @Binding var interactionToEdit: Interaction?
+    @Binding var transactionToEdit: Transaction?
     @Binding var lifeEventToEdit: LifeEvent?
     @Binding var quoteToEdit: Quote?
     
@@ -33,7 +34,7 @@ struct ParentModelHierarchyView: View {
         if let instance = parent as? ActivityInstance {
             ActivityInstanceRowView(instance: instance, selectedDate: viewModel.filterDate)
         } else if let trip = parent as? Trip {
-            TripRowView(trip: trip)
+            TripRowView(trip: trip, selectedDate: viewModel.filterDate)
         } else {
             EmptyView()
         }
@@ -138,6 +139,7 @@ struct ParentModelHierarchyView: View {
                         instanceToEdit: $instanceToEdit,
                         tripToEdit: $tripToEdit,
                         interactionToEdit: $interactionToEdit,
+                        transactionToEdit: $transactionToEdit,
                         lifeEventToEdit: $lifeEventToEdit,
                         quoteToEdit: $quoteToEdit,
                         level: level + 1

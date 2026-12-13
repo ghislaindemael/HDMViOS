@@ -14,6 +14,13 @@ struct ComposedFoodEditorSheet: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
                     }
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            FoodClipboardManager.copy(food: item)
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                        }
+                    }
                 }
         }
     }
@@ -25,6 +32,37 @@ struct ComposedFoodEditorForm: View {
     @Query private var foodItems: [DataFoodItem]
     
     @State private var showingItemSelector = false
+    
+    private var availableUnits: [String] {
+        var units: [String] = []
+        let base = foodItems.first?.effectiveBaseUnit?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        
+        if base == "g" {
+            units.append("g")
+        } else if base == "ml" {
+            units.append("ml")
+        } else if let base = base, !base.isEmpty {
+            units.append(base)
+        } else {
+            units.append(contentsOf: ["g", "ml"])
+        }
+        
+        if let firstItem = foodItems.first {
+            for size in firstItem.effectiveServingSizes {
+                if !units.contains(size.unitName) {
+                    units.append(size.unitName)
+                }
+            }
+        }
+        
+        if let current = item.unit, !units.contains(current) {
+            let isConflicting = (base == "g" && current.lowercased() == "ml") || (base == "ml" && current.lowercased() == "g")
+            if !isConflicting {
+                units.append(current)
+            }
+        }
+        return units
+    }
     
     init(item: Binding<ComposedFood>) {
         self._item = item
@@ -52,6 +90,12 @@ struct ComposedFoodEditorForm: View {
                         .font(.headline)
                 }
                 
+                TextField("Details / Notes", text: Binding(
+                    get: { item.details ?? "" },
+                    set: { item.details = $0.isEmpty ? nil : $0 }
+                ), axis: .vertical)
+                .lineLimit(2...4)
+                
                 Picker("Course", selection: Binding(
                     get: { item.course ?? .entree },
                     set: { item.course = $0 }
@@ -70,14 +114,27 @@ struct ComposedFoodEditorForm: View {
                     ), format: .number)
                     .keyboardType(.decimalPad)
                     
-                    Picker("Unit", selection: Binding(
-                        get: { item.unit ?? .grams },
+                    Spacer()
+                    
+                    Picker("", selection: Binding(
+                        get: { item.unit ?? "g" },
                         set: { item.unit = $0 }
                     )) {
-                        ForEach(FoodUnitType.allCases) { unit in
-                            Text(unit.rawValue).tag(unit)
+                        ForEach(availableUnits, id: \.self) { unit in
+                            Text(unit).tag(unit as String?)
                         }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                }
+            }
+            
+            Section("Custom Macros") {
+                NavigationLink(destination: FoodMacrosEditView(
+                    macros: $item.snapshottedMacros,
+                    subtitle: "Custom Macros"
+                )) {
+                    FoodMacrosSummaryView(macros: item.snapshottedMacros)
                 }
             }
             
@@ -131,13 +188,19 @@ struct ComposedFoodEditorForm: View {
                         .navigationTitle(item.children![idx].rawText ?? "Ingredient")
                         ) {
                             HStack {
-                                VStack(alignment: .leading) {
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text(children[idx].rawText ?? "Unknown Food")
                                         .foregroundColor(.primary)
-                                    if let qty = children[idx].quantity {
-                                        Text(String(format: "%.1f", qty) + " " + (children[idx].unit?.rawValue ?? ""))
+                                    if let details = children[idx].details, !details.isEmpty {
+                                        Text(details)
                                             .font(.caption)
                                             .foregroundColor(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    if let qty = children[idx].quantity {
+                                        Text(String(format: "%.1f", qty) + " " + (children[idx].unit ?? ""))
+                                            .font(.caption2)
+                                            .foregroundStyle(.tertiary)
                                     }
                                 }
                             }

@@ -3,8 +3,8 @@ import SwiftData
 
 @Model
 final class DataFoodOption: Identifiable, Hashable, CatalogueModel {
-    var rid: Int?
-    var slug: String
+    @Attribute(.unique) var rid: Int?
+    @Attribute(.unique) var slug: String
     var name: String
     var typeRaw: String
     var enumValuesRaw: Data? // [String]
@@ -86,7 +86,7 @@ final class DataFoodOption: Identifiable, Hashable, CatalogueModel {
     }
     
     func isValid() -> Bool {
-        return slug != "unset" && name != "Unset"
+        return slug.isNotUnset() && name.isNotUnset()
     }
     
     var hasUnsyncedChanges: Bool { return self.syncStatus != .synced }

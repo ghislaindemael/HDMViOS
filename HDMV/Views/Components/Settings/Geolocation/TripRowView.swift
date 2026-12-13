@@ -10,15 +10,23 @@ import SwiftUI
 import SwiftData
 
 struct TripRowView: View {
+    @Environment(\.modelContext) private var modelContext
     let trip: Trip
+    let selectedDate: Date?
     let onEnd: (() -> Void)?
     
-    @Query(filter: #Predicate<DataActivityOptionMapping> { mapping in mapping.isForTrip == true }, sort: \DataActivityOptionMapping.priority)
-    private var tripOptionMappings: [DataActivityOptionMapping]
+    @Query private var tripOptionMappings: [DataLogOptionMapping]
 
-    init(trip: Trip, onEnd: (() -> Void)? = nil) {
+    init(trip: Trip, selectedDate: Date? = nil, onEnd: (() -> Void)? = nil) {
         self.trip = trip
+        self.selectedDate = selectedDate
         self.onEnd = onEnd
+        
+        let vId = trip.vehicleRid ?? -1
+        let vSlug = trip.vehicle?.typeSlug ?? "unset"
+        _tripOptionMappings = Query(filter: #Predicate<DataLogOptionMapping> { 
+            $0.vehicleRid == vId || $0.vehicleTypeSlug == vSlug 
+        }, sort: \DataLogOptionMapping.priority)
     }
     
     
@@ -28,6 +36,12 @@ struct TripRowView: View {
                 HStack {
                     VehicleDisplayView(trip: trip)
                     
+                    if trip.amDriver {
+                        Image(systemName: "steeringwheel")
+                            .foregroundColor(.secondary)
+                            .imageScale(.small)
+                    }
+                    
                     Spacer()
                     SyncStatusIndicator(status: trip.syncStatus)
                 }
@@ -35,7 +49,9 @@ struct TripRowView: View {
                 DateRangeDisplayView(
                     startDate: trip.timeStart,
                     endDate: trip.timeEnd,
-                    selectedDate: trip.timeStart
+                    selectedDate: selectedDate ?? trip.timeStart,
+                    startTimeZone: trip.resolvedStartTimeZone(in: modelContext),
+                    endTimeZone: trip.resolvedEndTimeZone(in: modelContext)
                 )
                 PlaceDisplayView(placeRid: trip.placeStartRid)
                 HStack {
@@ -77,7 +93,11 @@ struct TripRowView: View {
                     .cornerRadius(8)
                 }
                 
-                let engine = DynamicOptionsLayoutEngine(mappings: tripOptionMappings, decodedOptions: trip.decodedActivityDetails?.options)
+                let engine = DynamicOptionsLayoutEngine(
+                    mappings: tripOptionMappings,
+                    decodedOptions: trip.decodedLogDetails?.options,
+                    modelContext: trip.modelContext
+                )
                 engine.renderAll()
                 
                 if !trip.persons.isEmpty {
@@ -89,12 +109,7 @@ struct TripRowView: View {
                     Text(details)
                 }
                 
-                if trip.fitFilePath != nil {
-                    Label("Vaulted", systemImage: "archivebox.fill")
-                        .padding(8)
-                        .background(Color.green.opacity(0.2), in: Capsule())
-                        .foregroundColor(.green)
-                }
+                LinkedFilesPillView(trip: trip)
                 
                 LifeContextsDisplayView(contextRids: trip.contextRids)
                 

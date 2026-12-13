@@ -10,32 +10,38 @@ import SwiftUI
 import SwiftData
 
 struct TransactionRowView: View {
+    @Environment(\.modelContext) private var modelContext
     let transaction: Transaction
     let selectedDate: Date
-    
-    let onQuickAction: (() -> Void)?
+    let showParentBadge: Bool
     
     init(
         transaction: Transaction,
         selectedDate: Date = .now,
-        onQuickAction: (() -> Void)? = nil
+        showParentBadge: Bool = false
     ) {
         self.transaction = transaction
         self.selectedDate = selectedDate
-        self.onQuickAction = onQuickAction
+        self.showParentBadge = showParentBadge
     }
     
     var body: some View {
-        VStack(spacing: 0) {
-            basicsSection
-            detailsSection
+        Group {
+            if transaction.isDeleted || transaction.modelContext == nil {
+                EmptyView()
+            } else {
+                VStack(spacing: 0) {
+                    basicsSection
+                    detailsSection
+                }
+                .frame(maxWidth: .infinity)
+                .padding(8)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.primaryBackground)
+                )
+            }
         }
-        .frame(maxWidth: .infinity)
-        .padding(8)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color.primaryBackground)
-        )
     }
     
     // MARK: - Basics Section (Type & Amount)
@@ -57,14 +63,24 @@ struct TransactionRowView: View {
                         .foregroundStyle(transaction.type != nil ? Color.primary : Color.red)
                     
                     if let execDate = transaction.executionDate {
-                        Text("Executed: \(execDate.formatted(date: .abbreviated, time: .shortened))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        let tz = transaction.resolvedStartTimeZone(in: modelContext)
+                        HStack(spacing: 4) {
+                            Text("Executed:")
+                            DateDisplayView(
+                                date: execDate,
+                                selectedDate: selectedDate,
+                                timeZone: tz
+                            )
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     } else {
                         DateRangeDisplayView(
                             startDate: transaction.transactionTime,
                             endDate: transaction.timeEnd,
-                            selectedDate: selectedDate
+                            selectedDate: selectedDate,
+                            startTimeZone: transaction.resolvedStartTimeZone(in: modelContext),
+                            endTimeZone: transaction.resolvedEndTimeZone(in: modelContext)
                         )
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -91,10 +107,20 @@ struct TransactionRowView: View {
                         .foregroundStyle(.red)
                 }
                 
-                if transaction.isCash {
+                if let source = transaction.sourceAccount {
                     HStack(spacing: 2) {
-                        Image(systemName: "banknote")
-                        Text("Cash")
+                        Image(systemName: "arrow.up.right.circle")
+                        Text(source.name)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
+                }
+                
+                if let target = transaction.targetAccount {
+                    HStack(spacing: 2) {
+                        Image(systemName: "arrow.down.left.circle")
+                        Text(target.name)
                     }
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -110,30 +136,8 @@ struct TransactionRowView: View {
     private var detailsSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             
-            let hasPayer = transaction.payer != nil
-            let hasParent = transaction.parentInstance != nil
-            
-            if hasPayer || hasParent {
-                HStack(spacing: 8) {
-                    if let payer = transaction.payer {
-                        Label(payer.fullName, systemImage: "person.fill")
-                            .font(.caption)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 4)
-                            .background(Color.secondaryBackground)
-                            .cornerRadius(4)
-                    }
-                    
-                    if let parent = transaction.parentInstance {
-                        Label(parent.activity?.name ?? "Activity", systemImage: parent.activity?.icon ?? "flowchart.fill")
-                            .font(.caption)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 4)
-                            .background(Color.secondaryBackground)
-                            .cornerRadius(4)
-                    }
-                }
-                .padding(.bottom, 2)
+            if showParentBadge {
+                ParentBadgeRowView(parentInstance: transaction.parentInstance, parentTrip: transaction.parentTrip)
             }
             
             if let details = transaction.details, !details.isEmpty {
@@ -150,19 +154,20 @@ struct TransactionRowView: View {
             
             LifeContextsDisplayView(contextRids: transaction.contextRids)
             
-            if let onQuickAction = onQuickAction {
-                Button(action: onQuickAction) {
-                    Text("Quick Action")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(Color.blue.opacity(0.1))
-                        .foregroundColor(.blue)
-                        .cornerRadius(6)
-                }
-                .padding(.top, 4)
-            }
+            LinkedFilesPillView(transaction: transaction)
+            
+            optionsPillsView
+        }
+    }
+    
+    // MARK: - Options Pills View
+    @ViewBuilder
+    private var optionsPillsView: some View {
+        let engine = DynamicOptionsLayoutEngine(transaction: transaction)
+        let layoutView = engine.renderAll()
+        
+        VStack(alignment: .leading, spacing: 4) {
+            layoutView
         }
     }
 }

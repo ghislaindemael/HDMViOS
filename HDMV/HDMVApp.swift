@@ -20,6 +20,7 @@ struct HDMVApp: App {
             LifeEvent.self,
             Path.self,
             Place.self,
+            PlaceType.self,
             Person.self,
             Interaction.self,
             Trip.self,
@@ -30,8 +31,8 @@ struct HDMVApp: App {
             LifeContext.self,
             DataMediaItem.self,
             Quote.self,
-            DataActivityOption.self,
-            DataActivityOptionMapping.self,
+            DataLogOption.self,
+            DataLogOptionMapping.self,
             DataFoodItem.self,
             DataFoodOption.self,
             DataFoodOptionMapping.self,
@@ -47,14 +48,32 @@ struct HDMVApp: App {
         }
     }()
     
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject var settings = SettingsStore.shared
     @StateObject var appNavigator = AppNavigator.shared
     @StateObject private var vaultService = VaultImportService.shared
 
+    init() {
+        TripLiveActivityCoordinator.shared.onStopTrip = {
+            await TripLiveActivityService.shared.stopOngoingTrip(in: HDMVApp.sharedModelContainer)
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
                     AppView()
-                        .onAppear {}
+                        .withGlobalToasts()
+                        .task {
+                            await TripLiveActivityService.shared.syncWithOngoingTrip(
+                                in: HDMVApp.sharedModelContainer.mainContext
+                            )
+                        }
+                        .onAppear {
+                            AutoPushService.shared.configure(modelContainer: HDMVApp.sharedModelContainer)
+                            Task {
+                                await AutoPushService.shared.triggerAutoPush(reason: "app launch")
+                            }
+                        }
                         .onOpenURL { url in
                             vaultService.handleIncomingURL(url)
                         }
@@ -72,6 +91,20 @@ struct HDMVApp: App {
         .modelContainer(HDMVApp.sharedModelContainer)
         .environmentObject(settings)
         .environmentObject(appNavigator)
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .background {
+                Task {
+                    await AutoPushService.shared.triggerAutoPush(reason: "background")
+                }
+            } else if newPhase == .active {
+                Task {
+                    await TripLiveActivityService.shared.syncWithOngoingTrip(
+                        in: HDMVApp.sharedModelContainer.mainContext
+                    )
+                    await AutoPushService.shared.triggerAutoPush(reason: "active")
+                }
+            }
+        }
         
     }
 }

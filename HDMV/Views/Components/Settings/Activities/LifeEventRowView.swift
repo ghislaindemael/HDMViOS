@@ -12,15 +12,22 @@ struct LifeEventRowView: View {
     @Environment(\.modelContext) private var modelContext
     @ObservedObject var settings = SettingsStore.shared
     
+    private var optionMappings: [DataLogOptionMapping] {
+        event.type?.optionMappings.filter { !$0.archived }.sorted { $0.priority < $1.priority } ?? []
+    }
+    
     let event: LifeEvent
     let selectedDate: Date
+    var showParentBadge: Bool = false
     
     init(
         event: LifeEvent,
         selectedDate: Date,
+        showParentBadge: Bool = false
     ) {
         self.event = event
         self.selectedDate = selectedDate
+        self.showParentBadge = showParentBadge
     }
     
     
@@ -46,20 +53,22 @@ struct LifeEventRowView: View {
             VStack(alignment: .leading) {
                 HStack() {
                     IconView(
-                        iconString: event.type.icon,
+                        iconString: event.type?.icon ?? "questionmark.circle",
                         size: 30,
-                        tint: event.type == .unset ? .red : .primary,
+                        tint: event.type == nil ? .red : .primary,
                     )
                     
                     VStack(alignment: .leading) {
-                        Text(event.type.name)
+                        Text(event.type?.name ?? "Unknown Type")
                             .font(.headline)
                             .fontWeight(.semibold)
-                            .foregroundStyle(event.type != .unset ? Color.primary : Color.red)
+                            .foregroundStyle(event.type != nil ? Color.primary : Color.red)
                         DateRangeDisplayView(
                             startDate: event.timeStart,
                             endDate: event.timeEnd,
-                            selectedDate: selectedDate
+                            selectedDate: selectedDate,
+                            startTimeZone: event.resolvedStartTimeZone(in: modelContext),
+                            endTimeZone: event.resolvedEndTimeZone(in: modelContext)
                         )
                         .font(.subheadline)
                         
@@ -92,11 +101,33 @@ struct LifeEventRowView: View {
                     .font(.body)
             }
             
-
-           // TODO: Show metrics sliders
+            if showParentBadge {
+                ParentBadgeRowView(parentInstance: event.parentInstance, parentTrip: event.parentTrip)
+            }
+            
+            
+            // TODO: Show metrics sliders
             
             LifeContextsDisplayView(contextRids: event.contextRids)
             
+            LinkedFilesPillView(lifeEvent: event)
+            
+            optionsPillsView
+        }
+    }
+    
+    // MARK: - Options Pills View
+    @ViewBuilder
+    private var optionsPillsView: some View {
+        let engine = DynamicOptionsLayoutEngine(
+            mappings: optionMappings,
+            decodedOptions: event.decodedLogDetails?.options,
+            modelContext: modelContext
+        )
+        let layoutView = engine.renderAll()
+        
+        VStack(alignment: .leading, spacing: 4) {
+            layoutView
         }
     }
 }

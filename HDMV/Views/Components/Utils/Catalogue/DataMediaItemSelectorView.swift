@@ -6,18 +6,20 @@ struct DataMediaItemSelectorView: View {
     
     @Binding var selectedItem: DataMediaItem?
     
-    @Query(FetchDescriptor<DataMediaItem>(
-        sortBy: [SortDescriptor(\.name)]))
+    @Query(
+        filter: #Predicate<DataMediaItem> { $0.parent == nil },
+        sort: \.name
+    )
     private var items: [DataMediaItem]
     
         
     var body: some View {
-        Picker("Select Media Item", selection: $selectedItem) {
-            Text("None").tag(nil as DataMediaItem?)
-            ForEach(items) { item in
-                Text(item.name).tag(item as DataMediaItem)
-            }
-        }
-        .pickerStyle(.menu)
+        GenericTreeSelectorView(
+            items: items,
+            childrenKeyPath: \.optionalChildren,
+            selection: $selectedItem,
+            title: "Select Media Item",
+            noneButtonText: "None"
+        )
     }
 }

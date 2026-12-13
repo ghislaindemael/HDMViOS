@@ -1,10 +1,9 @@
 //
-//  ActivitiesPage.swift
+//  PathsPage.swift
 //  HDMV
 //
 //  Created by Ghislain Demael on 31.07.2025.
 //
-
 
 import SwiftUI
 import SwiftData
@@ -20,42 +19,71 @@ struct PathsPage: View {
     
     @State private var pathToEdit: Path?
     @State private var selectedCity: City? = nil
+    @State private var searchText: String = ""
     
     private var hasLocalChanges: Bool {
         return paths.contains(where: { $0.syncStatus != .synced })
     }
     
-    private var filteredPaths: [Path] {
+    private var cityFilteredPaths: [Path] {
         guard let selectedCity = selectedCity else {
             return paths
         }
         
-        let placeIDsInCity = places
+        let placeRidSet = Set(places
             .filter { $0.cityRid == selectedCity.rid }
-            .map { $0.id }
-        
-        let placeIDSet = Set(placeIDsInCity)
+            .compactMap { $0.rid })
         
         return paths.filter { path in
-            guard let startID = path.placeStart?.id, let endID = path.placeEnd?.id else {
-                return false
-            }
-            return placeIDSet.contains(startID) || placeIDSet.contains(endID)
+            let hasStart = path.placeStartRids.contains { placeRidSet.contains($0) }
+            let hasEnd = path.placeEndRids.contains { placeRidSet.contains($0) }
+            return hasStart || hasEnd
         }
     }
-
+    
+    private var searchQuery: CatalogueSearchQuery {
+        CatalogueSearchQuery(searchText)
+    }
+    
+    private var unsetPaths: [Path] {
+        paths.filter { $0.name.isUnset() }
+    }
+    
+    private var validPaths: [Path] {
+        if searchQuery.isActive {
+            let matchingPlaceRids = Set(
+                searchQuery.text.isEmpty ? [] :
+                places
+                    .filter { $0.name.localizedCaseInsensitiveContains(searchQuery.text) }
+                    .compactMap { $0.rid }
+            )
+            return paths.filter { path in
+                path.name.isNotUnset() && searchQuery.matches(cache: path.cache) { query in
+                    path.name.localizedCaseInsensitiveContains(query) ||
+                    path.placeStartRids.contains { matchingPlaceRids.contains($0) } ||
+                    path.placeEndRids.contains { matchingPlaceRids.contains($0) }
+                }
+            }
+        }
+        return cityFilteredPaths.filter { $0.name.isNotUnset() }
+    }
     
     var body: some View {
         NavigationStack {
             Form {
-                cityFilterPicker
+                if !searchQuery.isActive {
+                    cityFilterPicker
+                }
                 pathsList
             }
             .navigationTitle("Paths")
+            .catalogueSearchable(text: $searchText, prompt: "Search Paths")
             .simpleLogToolbar(
                 refreshAction: { await viewModel.refreshFromServer() },
                 syncAction: { await viewModel.uploadLocalChanges() },
-                onAdd: { viewModel.createLocalPath() }
+                onAdd: { viewModel.createLocalPath() },
+                fetchArchivedAction: { await viewModel.fetchArchivedFromServer() },
+                purgeArchivedAction: { viewModel.purgeArchivedFromCache() }
             )
             .sheet(item: $pathToEdit) { path in
                 PathDetailSheet(path: path, modelContext: modelContext)
@@ -80,18 +108,48 @@ struct PathsPage: View {
         }
     }
     
-    
     @ViewBuilder
     private var pathsList: some View {
-        Section() {
-            ForEach(filteredPaths) { path in
-                Button(action: {
-                    pathToEdit = path
-                }) {
-                    PathRowView(path: path, showSyncStatus:true)
-                    
+        if !unsetPaths.isEmpty && !searchQuery.isActive {
+            Section("Needs Configuration / Unset") {
+                ForEach(unsetPaths) { path in
+                    pathRow(path)
                 }
-                .buttonStyle(.plain)
+            }
+        }
+        
+        if !validPaths.isEmpty {
+            Section(!searchQuery.isActive ? "Paths" : "Search Results") {
+                ForEach(validPaths) { path in
+                    pathRow(path)
+                }
+            }
+        } else if searchQuery.isActive {
+            ContentUnavailableView.search(text: searchText)
+        }
+    }
+    
+    @ViewBuilder
+    private func pathRow(_ path: Path) -> some View {
+        Button(action: {
+            pathToEdit = path
+        }) {
+            PathRowView(
+                path: path,
+                showSyncStatus: true,
+                onToggle: { p in
+                    withAnimation(.snappy) {
+                        viewModel.updateModel(p) { $0.cache.toggle() }
+                    }
+                }
+            )
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                viewModel.deleteItem(path)
+            } label: {
+                Label("Delete", systemImage: "trash")
             }
         }
     }

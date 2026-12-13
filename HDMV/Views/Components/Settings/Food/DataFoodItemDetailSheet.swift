@@ -8,24 +8,54 @@ struct DataFoodItemDetailSheet: View {
     var item: DataFoodItem
     var modelContext: ModelContext
     
-    @State private var editor: DataFoodItemEditor
+    @StateObject var viewModel: DataFoodItemDetailSheetViewModel
     @State private var isShowingOptionSelector = false
+    @State private var newUnitName = ""
+    @State private var newGrams: Double? = nil
+    
+    private var baseUnitLabel: String {
+        let u = (viewModel.editor.baseUnit ?? viewModel.editor.parent?.effectiveBaseUnit)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return u == "ml" ? "ml" : "g"
+    }
+    
+    private func pasteServingSizes(_ newSizes: [FoodServingSize]) {
+        if viewModel.editor.servingSizes == nil { viewModel.editor.servingSizes = [] }
+        for size in newSizes {
+            viewModel.editor.servingSizes?.removeAll(where: { $0.unitName.lowercased() == size.unitName.lowercased() })
+            viewModel.editor.servingSizes?.append(size)
+        }
+    }
+    
+    private func importParentServingSizes(_ parentSizes: [FoodServingSize]) {
+        if viewModel.editor.servingSizes == nil { viewModel.editor.servingSizes = [] }
+        for size in parentSizes {
+            if !(viewModel.editor.servingSizes?.contains(where: { $0.unitName.lowercased() == size.unitName.lowercased() }) ?? false) {
+                viewModel.editor.servingSizes?.append(size)
+            }
+        }
+    }
     
     init(item: DataFoodItem, modelContext: ModelContext) {
         self.item = item
         self.modelContext = modelContext
-        self._editor = State(initialValue: DataFoodItemEditor(from: item))
+        self._viewModel = StateObject(wrappedValue: DataFoodItemDetailSheetViewModel(model: item, modelContext: modelContext))
     }
     
     var body: some View {
         NavigationStack {
             Form {
                 Section("Basic Info") {
-                    TextField("Name", text: $editor.name)
+                    TextField("Name", text: $viewModel.editor.name)
                     
-                    TextField("Base Unit (e.g. g, ml, cl)", text: Binding(
-                        get: { editor.baseUnit ?? "" },
-                        set: { val in editor.baseUnit = val.isEmpty ? nil : val }
+                    TextField("Details / Notes", text: Binding(
+                        get: { viewModel.editor.details ?? "" },
+                        set: { val in viewModel.editor.details = val.isEmpty ? nil : val }
+                    ), axis: .vertical)
+                    .lineLimit(2...4)
+                    
+                    TextField("Base Unit (g or ml)", text: Binding(
+                        get: { viewModel.editor.baseUnit ?? "" },
+                        set: { val in viewModel.editor.baseUnit = val.isEmpty ? nil : val }
                     ))
                     .autocapitalization(.none)
                 }
@@ -34,30 +64,130 @@ struct DataFoodItemDetailSheet: View {
                     NavigationLink(destination: GenericTreeSelectorView(
                         items: allItems.filter { $0.parent == nil },
                         childrenKeyPath: \.optionalChildren,
-                        selection: $editor.parent,
+                        selection: $viewModel.editor.parent,
                         title: "Select Parent",
                         noneButtonText: "No Parent"
                     )) {
                         HStack {
                             Text("Parent Item")
                             Spacer()
-                            if let p = editor.parent {
+                            if let p = viewModel.editor.parent {
                                 Text(p.name).foregroundStyle(.secondary)
                             }
                         }
                     }
-                    if editor.parent != nil {
+                    if viewModel.editor.parent != nil {
                         Button("Remove from Parent", role: .destructive) {
-                            editor.parent = nil
-                            editor.parentId = nil
+                            viewModel.editor.parent = nil
+                            viewModel.editor.parentId = nil
                         }
                     }
                 }
                 
-                Section("Usage") {
-                    Toggle("Cached", isOn: $editor.cache)
-                    Toggle("Archived", isOn: $editor.archived)
+                Section("Macros (per 100 base units)") {
+                    NavigationLink(destination: FoodMacrosEditView(
+                        macros: $viewModel.editor.macros,
+                        subtitle: "Per 100 \(viewModel.editor.baseUnit ?? "base units")"
+                    )) {
+                        FoodMacrosSummaryView(macros: viewModel.editor.macros)
+                    }
                 }
+                
+                Section {
+                    if let sizes = viewModel.editor.servingSizes {
+                        ForEach(sizes, id: \.unitName) { size in
+                            HStack {
+                                Text(size.unitName)
+                                Spacer()
+                                Text(String(format: "%.1f", size.gramsPerUnit) + " \(baseUnitLabel)")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .onDelete { indices in
+                            viewModel.editor.servingSizes?.remove(atOffsets: indices)
+                        }
+                    }
+                    
+                    HStack {
+                        TextField("Unit Name (e.g. piece, cup)", text: $newUnitName)
+                        TextField("\(baseUnitLabel)", value: $newGrams, format: .number)
+                            .keyboardType(.decimalPad)
+                            .frame(width: 80)
+                        
+                        Button {
+                            guard !newUnitName.isEmpty, let grams = newGrams else { return }
+                            let newSize = FoodServingSize(unitName: newUnitName, gramsPerUnit: grams)
+                            if viewModel.editor.servingSizes == nil { viewModel.editor.servingSizes = [] }
+                            viewModel.editor.servingSizes?.append(newSize)
+                            newUnitName = ""
+                            newGrams = nil
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                        }
+                        .disabled(newUnitName.isEmpty || newGrams == nil)
+                    }
+                } header: {
+                    Text("Serving Sizes")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Add custom units (e.g., 1 biscuit = 15g).")
+                        
+                        HStack(spacing: 8) {
+                            if FoodClipboardManager.hasServingSizes, let sizes = FoodClipboardManager.getServingSizes() {
+                                Button {
+                                    pasteServingSizes(sizes)
+                                } label: {
+                                    Label("Paste (\(sizes.count))", systemImage: "doc.on.clipboard")
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                            
+                            if let pSizes = viewModel.editor.parent?.servingSizes, !pSizes.isEmpty {
+                                Button {
+                                    importParentServingSizes(pSizes)
+                                } label: {
+                                    Label("Import from Parent (\(pSizes.count))", systemImage: "arrow.down.doc")
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+                        .padding(.top, 4)
+                        
+                        // Inherited Preview
+                        if let p = viewModel.editor.parent, let pSizes = p.servingSizes, !pSizes.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Inherited from \(p.name):")
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(.secondary)
+                                    .padding(.top, 4)
+                                
+                                ForEach(pSizes, id: \.unitName) { size in
+                                    let isOverridden = viewModel.editor.servingSizes?.contains(where: { $0.unitName.lowercased() == size.unitName.lowercased() }) ?? false
+                                    
+                                    HStack {
+                                        Text("• \(size.unitName)")
+                                        Spacer()
+                                        Text(String(format: "%.1f", size.gramsPerUnit) + " \(baseUnitLabel)")
+                                        if isOverridden {
+                                            Text("(overridden)")
+                                                .font(.caption2)
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                    }
+                                    .font(.caption2)
+                                    .foregroundStyle(isOverridden ? .tertiary : .secondary)
+                                }
+                            }
+                            .padding(8)
+                            .background(Color.secondaryBackground)
+                            .cornerRadius(6)
+                        }
+                    }
+                }
+                
+                UsageSectionView(isCached: $viewModel.editor.cache, isArchived: $viewModel.editor.archived)
                 
                 Section("Custom Options") {
                     let sortedMappings = (item.optionMappings ?? []).sorted { 
@@ -105,9 +235,7 @@ struct DataFoodItemDetailSheet: View {
             .navigationTitle("Edit Item")
             .navigationBarTitleDisplayMode(.inline)
             .standardSheetToolbar() {
-                editor.apply(to: item)
-                item.markAsModified()
-                try? modelContext.save()
+                viewModel.onDone()
             }
             .sheet(isPresented: $isShowingOptionSelector) {
                 DataFoodOptionSelectorView { selectedOption in

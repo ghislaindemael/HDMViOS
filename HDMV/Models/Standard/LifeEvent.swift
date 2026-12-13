@@ -11,29 +11,41 @@ import Foundation
 @Model
 final class LifeEvent: LogModel {
     
-    var rid: Int?
-    var typeSlug: String = LifeEventType.unset.rawValue
+    @Attribute(.unique) var rid: Int?
     var timeStart: Date = Date()
     var timeEnd: Date?
     var details: String?
-    var metrics: LifeEventMetrics?
     
+    var typeRid: Int?
     var parentInstanceRid: Int?
     var parentTripRid: Int?
     var contextRids: [Int] = []
+    var linkedFilePaths: [String] = []
 
-    var syncStatusRaw: String = SyncStatus.undef.rawValue
+    var log_details: Data?
     
-    var type: LifeEventType {
-        get { LifeEventType(rawValue: typeSlug) ?? .unset }
-        set { typeSlug = newValue.rawValue }
+    var decodedLogDetails: LogDetails? {
+        get {
+            guard let data = log_details else { return nil }
+            return try? JSONDecoder().decode(LogDetails.self, from: data)
+        }
+        set {
+            var details = newValue
+            details?.cleanEmptyOptions()
+            log_details = try? JSONEncoder().encode(details)
+        }
     }
+    
+    var syncStatusRaw: String = SyncStatus.undef.rawValue
     
     typealias DTO = LifeEventDTO
     typealias Payload = LifeEventPayload
     typealias Editor = LifeEventEditor
     
     // MARK: Relationships
+    
+    @Relationship(deleteRule: .nullify)
+    var type: LifeEventType?
     
     @Relationship(deleteRule: .nullify)
     var parentInstance: ActivityInstance?
@@ -44,49 +56,52 @@ final class LifeEvent: LogModel {
     // MARK: Init
     
     init(rid: Int? = nil,
-         type: LifeEventType? = .unset,
+         type: LifeEventType? = nil,
          timeStart: Date = .now,
          timeEnd: Date? = nil,
          details: String? = nil,
-         metrics: LifeEventMetrics? = nil,
          parentInstance: ActivityInstance? = nil,
          contextRids: [Int] = [],
+         linkedFilePaths: [String] = [],
          syncStatus: SyncStatus = .unsynced
     ){
         self.rid = rid
-        self.type = type ?? .unset
+        self.type = type
+        self.typeRid = type?.rid
         self.timeStart = timeStart
         self.timeEnd = timeEnd
         self.details = details
-        self.metrics = metrics
         self.parentInstance = parentInstance
         self.contextRids = contextRids
+        self.linkedFilePaths = linkedFilePaths
         self.syncStatus = syncStatus
     }
     
     convenience init(fromDto dto: LifeEventDTO) {
         self.init()
         self.rid = dto.id
-        self.type = dto.type
+        self.typeRid = dto.type_id
         self.timeStart = dto.time_start
         self.timeEnd = dto.time_end
         self.details = dto.details
-        self.metrics = dto.metrics
         self.parentInstanceRid = dto.parent_instance_id
         self.parentTripRid = dto.parent_trip_id
         self.contextRids = dto.context_ids ?? []
+        self.linkedFilePaths = dto.linked_file_paths ?? []
+        self.decodedLogDetails = dto.log_details
         self.syncStatus = .synced
     }
     
     func update(fromDto dto: LifeEventDTO) {
-        self.type = dto.type
+        self.typeRid = dto.type_id
         self.timeStart = dto.time_start
         self.timeEnd = dto.time_end
         self.details = dto.details
-        self.metrics = dto.metrics 
         self.parentInstanceRid = dto.parent_instance_id
         self.parentTripRid = dto.parent_trip_id
         self.contextRids = dto.context_ids ?? []
+        self.linkedFilePaths = dto.linked_file_paths ?? []
+        self.decodedLogDetails = dto.log_details
         self.syncStatus = .synced
     }
     
@@ -98,27 +113,29 @@ final class LifeEvent: LogModel {
 
 struct LifeEventDTO: Identifiable, Codable, Sendable {
     let id: Int
-    let type: LifeEventType
+    let type_id: Int?
     let time_start: Date
     let time_end: Date?
     let details: String?
-    let metrics: LifeEventMetrics?
     let parent_instance_id: Int?
     let parent_trip_id: Int?
     let context_ids: [Int]?
+    let linked_file_paths: [String]?
+    let log_details: LogDetails?
 }
 
 
 struct LifeEventPayload: Codable, InitializableWithModel {
     
-    let type: LifeEventType
+    let type_id: Int?
     let time_start: Date
     let time_end: Date?
     let details: String?
-    let metrics: LifeEventMetrics?
     @ExplicitNull var parent_instance_id: Int?
     @ExplicitNull var parent_trip_id: Int?
     var context_ids: [Int]
+    let linked_file_paths: [String]?
+    let log_details: LogDetails?
     
     typealias Model = LifeEvent
     
@@ -126,58 +143,71 @@ struct LifeEventPayload: Codable, InitializableWithModel {
         guard event.isValid()
         else { return nil }
         
-        self.type = event.type
+        self.type_id = event.type?.rid ?? event.typeRid
         self.time_start = event.timeStart
         self.time_end = event.timeEnd
         self.details = event.details
-        self.metrics = event.metrics
-        self.parent_instance_id = event.parentInstanceRid
-        self.parent_trip_id = event.parentTripRid
+        self.parent_instance_id = event.parentInstance?.rid ?? event.parentInstanceRid
+        self.parent_trip_id = event.parentTrip?.rid ?? event.parentTripRid
         self.context_ids = event.contextRids
+        self.linked_file_paths = event.linkedFilePaths.isEmpty ? nil : event.linkedFilePaths
+        
+        if var details = event.decodedLogDetails {
+            details.removeFields()
+            self.log_details = details
+        } else {
+            self.log_details = nil
+        }
     }
     
 }
 
 struct LifeEventEditor: TimeBound, EditorProtocol, LinkedParent {
 
-    var type: LifeEventType
+    var type: LifeEventType?
+    var typeRid: Int?
     var timeStart: Date
     var timeEnd: Date?
     var details: String?
-    var metrics: LifeEventMetrics
+    var log_details: LogDetails?
     var parentInstance: ActivityInstance?
     var parentInstanceRid: Int?
     var parentTrip: Trip?
     var parentTripRid: Int?
     var contextRids: [Int] = []
+    var linkedFilePaths: [String] = []
     
     typealias Model = LifeEvent
     
     init(from event: LifeEvent) {
         self.type = event.type
+        self.typeRid = event.typeRid
         self.timeStart = event.timeStart
         self.timeEnd = event.timeEnd
         self.details = event.details
-        self.metrics = event.metrics ?? LifeEventMetrics()
+        self.log_details = event.decodedLogDetails
         self.parentInstance = event.parentInstance
         self.parentInstanceRid = event.parentInstanceRid
         self.parentTrip = event.parentTrip
         self.parentTripRid = event.parentTripRid
         self.contextRids = event.contextRids
+        self.linkedFilePaths = event.linkedFilePaths
     }
     
     func apply(to event: LifeEvent) {
         
         event.type = self.type
+        event.typeRid = self.type?.rid ?? self.typeRid
         event.timeStart = self.timeStart
         event.timeEnd = self.timeEnd
         event.details = self.details
-        event.metrics = self.metrics
+        event.decodedLogDetails = self.log_details
         event.parentInstance = self.parentInstance
         event.parentInstanceRid = self.parentInstance?.rid ?? self.parentInstanceRid
         event.parentTrip = self.parentTrip
         event.parentTripRid = self.parentTrip?.rid ?? self.parentTripRid
         event.contextRids = self.contextRids
+        event.linkedFilePaths = self.linkedFilePaths
         
         event.markAsModified()
     }

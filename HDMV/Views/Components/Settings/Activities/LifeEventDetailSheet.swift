@@ -13,6 +13,11 @@ struct LifeEventDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     
     @StateObject var viewModel: LifeEventDetailSheetViewModel
+    @State private var isShowingOptionSelector: Bool = false
+    
+    private var typeOptionMappings: [DataLogOptionMapping] {
+        viewModel.editor.type?.optionMappings.filter { !$0.archived } ?? []
+    }
     
     let lifeEvent: LifeEvent
     
@@ -31,17 +36,14 @@ struct LifeEventDetailSheet: View {
         NavigationView {
             Form {
                 
-                TimeSection(editor: $viewModel.editor)
-                detailsSection
-                metricSection
-
-                HierarchySectionView(
-                    model: lifeEvent,
-                    hasParent: !viewModel.editor.hasNoParent(),
-                    onRemoveFromParent: {
-                        viewModel.editor.clearParents()
-                    }
+                TimeSection(
+                    editor: $viewModel.editor,
+                    startTimeZone: lifeEvent.resolvedStartTimeZone(in: modelContext),
+                    endTimeZone: lifeEvent.resolvedEndTimeZone(in: modelContext)
                 )
+                detailsSection
+                
+                HierarchySectionView(model: lifeEvent, editor: $viewModel.editor)
 
             }
             .navigationTitle("Edit Life Event")
@@ -50,98 +52,50 @@ struct LifeEventDetailSheet: View {
                 viewModel.onDone()
                 dismiss()
             }
+            .dynamicOptionSelectorSheet(
+                isPresented: $isShowingOptionSelector,
+                mappings: typeOptionMappings,
+                decodedLogDetails: $viewModel.editor.log_details
+            )
         }
     }
+    
+    @Query(sort: \LifeEventType.name) private var lifeEventTypes: [LifeEventType]
     
     // MARK: - UI Sections
     
     private var detailsSection: some View {
-        Section("Details") {
-            Picker("Type", selection: $viewModel.editor.type) {
-                ForEach(LifeEventType.allCases) { type in
-                    Text(type.name).tag(type as LifeEventType)
-                }
-            }
+        Group {
+            DynamicOptionsSection(
+                mappings: typeOptionMappings,
+                decodedLogDetails: $viewModel.editor.log_details,
+                isShowingOptionSelector: $isShowingOptionSelector
+            )
             
-            NavigationLink {
-                MultiLifeContextSelector(selectedContexts: $viewModel.editor.contextRids)
-            } label: {
-                HStack {
-                    Text("Contexts")
-                    Spacer()
-                    Text("\(viewModel.editor.contextRids.count) selected")
-                        .foregroundStyle(viewModel.editor.contextRids.isEmpty ? .secondary : .primary)
+            Section("Details") {
+                NavigationLink(destination: LifeEventTypeSelectorView(selectedType: $viewModel.editor.type)) {
+                    HStack {
+                        Text("Type")
+                        Spacer()
+                        if let type = viewModel.editor.type {
+                            Text(type.label)
+                                .foregroundColor(.primary)
+                        } else {
+                            Text("Select Type")
+                                .foregroundColor(.secondary)
+                        }
+                    }
                 }
-            }
+            
+            LifeContextSelectorLink(selectedContexts: $viewModel.editor.contextRids)
             TextEditor(text: Binding(
                 get: { viewModel.editor.details ?? "" },
                 set: { viewModel.editor.details = $0.isEmpty ? nil : $0 }
             ))
             .lineLimit(3...)
-        }
-    }
-    
-    @ViewBuilder
-    private var metricSection: some View {
-        
-        Section("Metrics") {
-            HStack {
-                Text("Importance")
-                Slider(
-                    value: $viewModel.editor.metrics.importance.or0Double(),
-                    in: 0...100,
-                    step: 1
-                )
-            }
-            
-            HStack {
-                Text("Stress")
-                Slider(
-                    value: $viewModel.editor.metrics.stress.or0Double(),
-                    in: 0...100,
-                    step: 1
-                )
-            }
-            
-            HStack {
-                Text("Mood")
-                Slider(
-                    value: $viewModel.editor.metrics.mood.or0Double(),
-                    in: 0...100,
-                    step: 1
-                )
-            }
-            
-            HStack {
-                Text("Energy")
-                Slider(
-                    value: $viewModel.editor.metrics.energy.or0Double(),
-                    in: 0...100,
-                    step: 1
-                )
-            }
-            
-            HStack {
-                Text("Engagement")
-                Slider(
-                    value: $viewModel.editor.metrics.engagement.or0Double(),
-                    in: 0...100,
-                    step: 1
-                )
-            }
-            
-            HStack {
-                Text("Fatigue")
-                Slider(
-                    value: $viewModel.editor.metrics.fatigue.or0Double(),
-                    in: 0...100,
-                    step: 1
-                )
             }
         }
     }
-
-    
     
 }
 

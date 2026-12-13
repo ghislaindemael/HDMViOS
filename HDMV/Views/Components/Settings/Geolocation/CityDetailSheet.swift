@@ -29,12 +29,10 @@ struct CityDetailSheet: View {
                     TextField("Name", text: $viewModel.editor.name.orEmpty())
                     TextField("Slug", text: $viewModel.editor.slug.orEmpty())
                     CountrySelectorView(selectedCountry: $viewModel.editor.country)
+                    ParentCitySelectorView(selectedCity: $viewModel.editor.parentCity, title: "Parent City")
                 }
 
-                Section("Usage") {
-                    Toggle("Cached", isOn: $viewModel.editor.cache)
-                    Toggle("Archived", isOn: $viewModel.editor.archived)
-                }
+                UsageSectionView(isCached: $viewModel.editor.cache, isArchived: $viewModel.editor.archived)
                 
             }
             .navigationTitle("Edit City")

@@ -11,30 +11,18 @@ import SwiftData
 struct DataManagementComponent: View {
     
     @Environment(\.modelContext) private var modelContext
+    @State private var isRepairingRelationships: Bool = false
     @State private var isExpanded: Bool = false
     
     private let modelTypes: [any PersistentModel.Type] = [
-        Activity.self,
-        DataActivityOption.self,
-        DataActivityOptionMapping.self,
         ActivityInstance.self,
-        AgendaEntry.self,
-        Country.self,
-        City.self,
-        Interaction.self,
-        LifeContext.self,
-        DataMediaItem.self,
-        LifeEvent.self,
-        Path.self,
-        Place.self,
-        Person.self,
-        Transaction.self,
         Trip.self,
-        Vehicle.self,
-        TransitLine.self,
-        TransitStop.self,
-        DataFoodItem.self,
-        DataFoodRecipe.self
+        Transaction.self,
+        Interaction.self,
+        LifeEvent.self,
+        Quote.self,
+        AgendaEntry.self,
+        VaultTask.self
     ]
     
     init(expanded: Bool = false) {
@@ -44,6 +32,40 @@ struct DataManagementComponent: View {
     var body: some View {
         DisclosureGroup(isExpanded: $isExpanded) {
             VStack(spacing: 4) {
+                Button {
+                    Task {
+                        isRepairingRelationships = true
+                        do {
+                            try ActivityInstanceSyncer(modelContext: modelContext).resolveRelationships()
+                            try TripSyncer(modelContext: modelContext).resolveRelationships()
+                            try LifeEventSyncer(modelContext: modelContext).resolveRelationships()
+                            try TransactionSyncer(modelContext: modelContext).resolveRelationships()
+                            try InteractionSyncer(modelContext: modelContext).resolveRelationships()
+                            try QuoteSyncer(modelContext: modelContext).resolveRelationships()
+                            if modelContext.hasChanges {
+                                try modelContext.save()
+                            }
+                            ToastManager.shared.showToast(message: "Relationships Repaired", systemImage: "checkmark.shield.fill", color: .green)
+                        } catch {
+                            print("❌ Failed to repair relationships: \(error)")
+                            ToastManager.shared.showToast(message: "Repair Failed", systemImage: "xmark.shield.fill", color: .red)
+                        }
+                        isRepairingRelationships = false
+                    }
+                } label: {
+                    HStack {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                        Text(isRepairingRelationships ? "Resolving Relationships..." : "Resolve Relationships & Links")
+                        Spacer()
+                        if isRepairingRelationships {
+                            ProgressView()
+                        }
+                    }
+                    .foregroundColor(.blue)
+                    .padding(.vertical, 8)
+                }
+                
+                Divider()
                 ForEach(modelTypes.indices, id: \.self) { index in
                     let modelType = modelTypes[index]
                     ModelRow(modelType: modelType)
@@ -131,7 +153,7 @@ struct DataManagementComponent: View {
         }
         .padding()
     }
-    .modelContainer(for: [AgendaEntry.self, Trip.self, City.self, Place.self, Person.self, Interaction.self, LifeContext.self])
+    .modelContainer(for: [AgendaEntry.self, Trip.self, City.self, Place.self, Person.self, Interaction.self, LifeContext.self, Quote.self])
 }
 
 struct IconCacheCountView: View {

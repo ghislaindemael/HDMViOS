@@ -10,14 +10,30 @@ import SwiftUI
 struct CountryRowView: View {
     
     let country: Country
+    var onToggle: ((Country) -> Void)? = nil
     
     var body: some View {
         HStack {
-            Text(country.name)
-                .font(.title3.bold())
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                UnsettableTextView(
+                    text: country.name,
+                    font: .title3.bold(),
+                    isItalicized: country.archived
+                )
+                if let tzId = country.effectiveTimeZoneIdentifier {
+                    HStack(spacing: 6) {
+                        Image(systemName: "globe")
+                        Text(tzId)
+                        if let badge = TimeZoneFormatUtils.offsetBadgeString(for: .now, in: country.resolvedTimeZone) {
+                            TimeZoneBadgeView(badge: badge)
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+            }
             Spacer()
-            SyncStatusIndicator(status: country.syncStatus)
+            CatalogueRowControlsView(model: country, onToggle: onToggle)
         }
     }
         

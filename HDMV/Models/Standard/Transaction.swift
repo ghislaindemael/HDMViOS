@@ -17,23 +17,36 @@ final class Transaction: LogModel {
     var timeEnd: Date?
     var executionDate: Date?
     
-    var amount: Decimal?
-    var realAmount: Decimal?
+    var amount: Double?
+    var realAmount: Double?
     var currency: String?
-    var myCost: Decimal?
+    var myCost: Double?
     
-    var bankAmount: Decimal?
+    var bankAmount: Double?
     var bankCurrency: String?
-    
-    var isCash: Bool = false
     
     var typeRid: Int?
     var parentTripRid: Int?
     var parentInstanceRid: Int?
-    var payerRid: Int?
+    var sourceAccountRid: Int?
+    var targetAccountRid: Int?
     var contextRids: [Int] = []
+    var linkedFilePaths: [String] = []
     
     var details: String?
+    var log_details: Data?
+    
+    var decodedLogDetails: LogDetails? {
+        get {
+            guard let data = log_details else { return nil }
+            return try? JSONDecoder().decode(LogDetails.self, from: data)
+        }
+        set {
+            var details = newValue
+            details?.cleanEmptyOptions()
+            log_details = try? JSONEncoder().encode(details)
+        }
+    }
     
     @Attribute var syncStatusRaw: String = SyncStatus.undef.rawValue
     
@@ -55,11 +68,15 @@ final class Transaction: LogModel {
     @Relationship(deleteRule: .nullify)
     var parentTrip: Trip?
     
-    @Relationship(deleteRule: .nullify)
-    var payer: Person?
     
     @Relationship(deleteRule: .nullify)
     var type: TransactionType?
+    
+    @Relationship(deleteRule: .nullify)
+    var sourceAccount: DataBankAccount?
+    
+    @Relationship(deleteRule: .nullify)
+    var targetAccount: DataBankAccount?
     
     // MARK: Init
     
@@ -68,24 +85,26 @@ final class Transaction: LogModel {
         timeStart: Date = .now,
         timeEnd: Date? = nil,
         executionDate: Date? = nil,
-        amount: Decimal? = nil,
-        realAmount: Decimal? = nil,
+        amount: Double? = nil,
+        realAmount: Double? = nil,
         currency: String? = nil,
-        myCost: Decimal? = nil,
-        bankAmount: Decimal? = nil,
+        myCost: Double? = nil,
+        bankAmount: Double? = nil,
         bankCurrency: String? = nil,
-        isCash: Bool = false,
         typeRid: Int? = nil,
         parentInstanceRid: Int? = nil,
         parentTripRid: Int? = nil,
-        payerRid: Int? = nil,
+        sourceAccountRid: Int? = nil,
+        targetAccountRid: Int? = nil,
         contextRids: [Int] = [],
+        linkedFilePaths: [String] = [],
         details: String? = nil,
         syncStatus: SyncStatus = SyncStatus.unsynced,
         parentInstance: ActivityInstance? = nil,
         parentTrip: Trip? = nil,
-        payer: Person? = nil,
-        type: TransactionType? = nil
+        type: TransactionType? = nil,
+        sourceAccount: DataBankAccount? = nil,
+        targetAccount: DataBankAccount? = nil
     ){
         self.rid = rid
         self.timeStart = timeStart
@@ -97,18 +116,20 @@ final class Transaction: LogModel {
         self.myCost = myCost
         self.bankAmount = bankAmount
         self.bankCurrency = bankCurrency
-        self.isCash = isCash
         self.typeRid = typeRid
         self.parentInstanceRid = parentInstanceRid
         self.parentTripRid = parentTripRid
-        self.payerRid = payerRid
+        self.sourceAccountRid = sourceAccountRid
+        self.targetAccountRid = targetAccountRid
         self.contextRids = contextRids
+        self.linkedFilePaths = linkedFilePaths
         self.details = details
         self.syncStatus = syncStatus
         self.parentInstance = parentInstance
         self.parentTrip = parentTrip
-        self.payer = payer
         self.type = type
+        self.sourceAccount = sourceAccount
+        self.targetAccount = targetAccount
     }
     
     convenience init(fromDto dto: TransactionDTO) {
@@ -122,13 +143,13 @@ final class Transaction: LogModel {
         self.myCost = dto.my_cost
         self.bankAmount = dto.bank_amount
         self.bankCurrency = dto.bank_currency
-        self.isCash = dto.cash
         self.typeRid = dto.type_id
         self.parentInstanceRid = dto.parent_instance_id
         self.parentTripRid = dto.parent_trip_id
-        self.parentTripRid = dto.parent_trip_id
-        self.payerRid = dto.payer_id
+        self.sourceAccountRid = dto.source_account_id
+        self.targetAccountRid = dto.target_account_id
         self.contextRids = dto.context_ids ?? []
+        self.linkedFilePaths = dto.linked_file_paths ?? []
         self.details = dto.details
         self.syncStatusRaw = SyncStatus.synced.rawValue
     }
@@ -142,13 +163,13 @@ final class Transaction: LogModel {
         self.myCost = dto.my_cost
         self.bankAmount = dto.bank_amount
         self.bankCurrency = dto.bank_currency
-        self.isCash = dto.cash
         self.typeRid = dto.type_id
         self.parentInstanceRid = dto.parent_instance_id
         self.parentTripRid = dto.parent_trip_id
-        self.parentTripRid = dto.parent_trip_id
-        self.payerRid = dto.payer_id
+        self.sourceAccountRid = dto.source_account_id
+        self.targetAccountRid = dto.target_account_id
         self.contextRids = dto.context_ids ?? []
+        self.linkedFilePaths = dto.linked_file_paths ?? []
         self.details = dto.details
         self.syncStatusRaw = SyncStatus.synced.rawValue
     }
@@ -164,23 +185,24 @@ struct TransactionDTO: Codable, Identifiable {
     let time: Date
     let execution_time: Date?
     
-    let amount: Decimal?
-    let real_amount: Decimal?
+    let amount: Double?
+    let real_amount: Double?
     let currency: String?
-    let my_cost: Decimal?
+    let my_cost: Double?
     
-    let bank_amount: Decimal?
+    let bank_amount: Double?
     let bank_currency: String?
-    
-    let cash: Bool
     
     let type_id: Int?
     let parent_instance_id: Int?
     let parent_trip_id: Int?
-    let payer_id: Int?
+    let source_account_id: Int?
+    let target_account_id: Int?
     let context_ids: [Int]?
+    let linked_file_paths: [String]?
         
     let details: String?
+    let log_details: LogDetails?
 }
 
 struct TransactionPayload: Codable, InitializableWithModel {
@@ -189,23 +211,24 @@ struct TransactionPayload: Codable, InitializableWithModel {
     let time: Date
     let execution_time: Date?
     
-    let amount: Decimal?
-    let real_amount: Decimal?
+    let amount: Double?
+    let real_amount: Double?
     let currency: String?
-    let my_cost: Decimal?
+    let my_cost: Double?
     
-    let bank_amount: Decimal?
+    let bank_amount: Double?
     let bank_currency: String?
-    
-    let cash: Bool
     
     let type_id: Int?
     @ExplicitNull var parent_instance_id: Int?
     @ExplicitNull var parent_trip_id: Int?
-    let payer_id: Int?
+    @ExplicitNull var source_account_id: Int?
+    @ExplicitNull var target_account_id: Int?
     let context_ids: [Int]
+    let linked_file_paths: [String]?
     
     let details: String?
+    let log_details: LogDetails?
     
     init?(from transaction: Transaction) {
         guard transaction.isValid() else {
@@ -224,46 +247,54 @@ struct TransactionPayload: Codable, InitializableWithModel {
         self.bank_amount = transaction.bankAmount
         self.bank_currency = transaction.bankCurrency
         
-        self.cash = transaction.isCash
-        
         self.type_id = transaction.typeRid
-        self.parent_instance_id = transaction.parentInstanceRid
-        self.parent_trip_id = transaction.parentTripRid
-        self.payer_id = transaction.payerRid
+        self.parent_instance_id = transaction.parentInstance?.rid ?? transaction.parentInstanceRid
+        self.parent_trip_id = transaction.parentTrip?.rid ?? transaction.parentTripRid
+        self.source_account_id = transaction.sourceAccount?.rid ?? transaction.sourceAccountRid
+        self.target_account_id = transaction.targetAccount?.rid ?? transaction.targetAccountRid
         self.context_ids = transaction.contextRids
+        self.linked_file_paths = transaction.linkedFilePaths.isEmpty ? nil : transaction.linkedFilePaths
         
         self.details = transaction.details
+        if var details = transaction.decodedLogDetails {
+            details.removeFields()
+            self.log_details = details
+        } else {
+            self.log_details = nil
+        }
     }
 }
 
 
-struct TransactionEditor: EditorProtocol {
+struct TransactionEditor: EditorProtocol, LinkedParent {
     
     var timeStart: Date
     var executionDate: Date?
     
-    var amount: Decimal?
-    var realAmount: Decimal?
+    var amount: Double?
+    var realAmount: Double?
     var currency: String?
-    var myCost: Decimal?
+    var myCost: Double?
     
-    var bankAmount: Decimal?
+    var bankAmount: Double?
     var bankCurrency: String?
-    
-    var isCash: Bool
     
     var type: TransactionType?
     var parentInstance: ActivityInstance?
     var parentTrip: Trip?
-    var payer: Person?
+    var sourceAccount: DataBankAccount?
+    var targetAccount: DataBankAccount?
     
     var typeRid: Int?
     var parentTripRid: Int?
     var parentInstanceRid: Int?
-    var payerRid: Int?
+    var sourceAccountRid: Int?
+    var targetAccountRid: Int?
     var contextRids: [Int] = []
+    var linkedFilePaths: [String] = []
     
     var details: String?
+    var decodedLogDetails: LogDetails?
     
     var isIncome: Bool = false
     
@@ -273,6 +304,9 @@ struct TransactionEditor: EditorProtocol {
         self.timeStart = transaction.transactionTime
         self.executionDate = transaction.executionDate
         
+        // In the double-entry system, income vs expense is usually 
+        // derived from source/target accounts instead of sign,
+        // but keeping it here if your UI still needs the explicit toggle.
         self.isIncome = (transaction.amount ?? -1) > 0
 
         self.amount = transaction.amount.map { abs($0) }
@@ -281,8 +315,6 @@ struct TransactionEditor: EditorProtocol {
         self.bankAmount = transaction.bankAmount.map { abs($0) }
         self.currency = transaction.currency ?? "CHF"
         self.bankCurrency = transaction.bankCurrency ?? "CHF"
-        
-        self.isCash = transaction.isCash
         
         // Relationships
         self.type = transaction.type
@@ -294,15 +326,21 @@ struct TransactionEditor: EditorProtocol {
         self.parentTrip = transaction.parentTrip
         self.parentTripRid = transaction.parentTripRid
         
-        self.payer = transaction.payer
-        self.payerRid = transaction.payerRid
+        
+        self.sourceAccount = transaction.sourceAccount
+        self.sourceAccountRid = transaction.sourceAccountRid
+        
+        self.targetAccount = transaction.targetAccount
+        self.targetAccountRid = transaction.targetAccountRid
         
         self.contextRids = transaction.contextRids
+        self.linkedFilePaths = transaction.linkedFilePaths
         
         self.details = transaction.details
+        self.decodedLogDetails = transaction.decodedLogDetails
     }
     
-    func applySign(to value: Decimal?) -> Decimal? {
+    func applySign(to value: Double?) -> Double? {
         guard let rawValue = value else { return nil }
         let absoluteValue = abs(rawValue)
         return self.isIncome ? absoluteValue : -absoluteValue
@@ -320,8 +358,6 @@ struct TransactionEditor: EditorProtocol {
         transaction.currency = self.currency
         transaction.bankCurrency = self.bankCurrency
         
-        transaction.isCash = self.isCash
-        
         transaction.type = self.type
         transaction.typeRid = self.type?.rid ?? self.typeRid
         
@@ -331,12 +367,18 @@ struct TransactionEditor: EditorProtocol {
         transaction.parentTrip = self.parentTrip
         transaction.parentTripRid = self.parentTrip?.rid ?? self.parentTripRid
         
-        transaction.payer = self.payer
-        transaction.payerRid = self.payer?.rid ?? self.payerRid
+        
+        transaction.sourceAccount = self.sourceAccount
+        transaction.sourceAccountRid = self.sourceAccount != nil ? self.sourceAccount?.rid : nil
+        
+        transaction.targetAccount = self.targetAccount
+        transaction.targetAccountRid = self.targetAccount != nil ? self.targetAccount?.rid : nil
         
         transaction.contextRids = self.contextRids
+        transaction.linkedFilePaths = self.linkedFilePaths
         
         transaction.details = self.details
+        transaction.decodedLogDetails = self.decodedLogDetails
     }
     
     // MARK: - Semantic Helpers

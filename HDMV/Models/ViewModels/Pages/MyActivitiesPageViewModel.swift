@@ -12,24 +12,52 @@ import SwiftData
 @MainActor
 class MyActivitiesPageViewModel: ObservableObject {
     
-    enum FilterMode: Hashable {
-        case byDate
-        case byActivity
-    }
+
     
     private var modelContext: ModelContext?
     private var masterSyncer: MasterSyncer?
     private var settings: SettingsStore = SettingsStore.shared
+    private var liveActivityObserver: NSObjectProtocol?
+
+    init() {
+        liveActivityObserver = NotificationCenter.default.addObserver(
+            forName: .tripDidStopFromLiveActivity,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.fetchDailyData()
+            }
+        }
+    }
+
+    deinit {
+        if let observer = liveActivityObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
 
     @Published var isLoading: Bool = false
     
-    @Published var filterMode: FilterMode = .byDate
+    @Published var filterMode: TimelineFilterMode = .daily {
+        didSet { scrollResetID = UUID() }
+    }
     // State for the 'byDate' mode
-    @Published var filterDate: Date = .now
+    @Published var filterDate: Date = .now {
+        didSet { scrollResetID = UUID() }
+    }
     // State for the 'byActivity' mode
-    @Published var filterActivity: Activity?
-    @Published var filterStartDate: Date = Calendar.current.date(byAdding: .month, value: -1, to: .now) ?? .now
-    @Published var filterEndDate: Date = .now
+    @Published var filterActivity: Activity? {
+        didSet { scrollResetID = UUID(); fetchDailyData() }
+    }
+    @Published var filterStartDate: Date = Calendar.current.date(byAdding: .month, value: -1, to: .now) ?? .now {
+        didSet { scrollResetID = UUID(); fetchDailyData() }
+    }
+    @Published var filterEndDate: Date = .now {
+        didSet { scrollResetID = UUID(); fetchDailyData() }
+    }
+    
+    @Published var scrollResetID = UUID()
     
     
     @Published var instances: [ActivityInstance] = []
@@ -65,7 +93,7 @@ class MyActivitiesPageViewModel: ObservableObject {
         let descriptor: FetchDescriptor<ActivityInstance>
         
         switch filterMode {
-            case .byDate:
+            case .daily:
                 let calendar = Calendar.current
                 let startOfDay = calendar.startOfDay(for: filterDate)
                 guard let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) else { return }
@@ -82,7 +110,7 @@ class MyActivitiesPageViewModel: ObservableObject {
                     sortBy: [SortDescriptor(\.timeStart, order: .reverse)]
                 )
                 
-            case .byActivity:
+            case .advanced:
                 
                 guard let activity = filterActivity else {
                     self.instances = []
@@ -181,7 +209,7 @@ class MyActivitiesPageViewModel: ObservableObject {
         let descriptor: FetchDescriptor<LifeEvent>
         
         switch filterMode {
-            case .byDate:
+            case .daily:
                 let calendar = Calendar.current
                 let startOfDay = calendar.startOfDay(for: filterDate)
                 guard let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) else { return }
@@ -197,7 +225,7 @@ class MyActivitiesPageViewModel: ObservableObject {
                     sortBy: [SortDescriptor(\.timeStart, order: .reverse)]
                 )
                 
-            case .byActivity:
+            case .advanced:
                 self.lifeEvents = []
                 return
         }
@@ -216,7 +244,7 @@ class MyActivitiesPageViewModel: ObservableObject {
         let descriptor: FetchDescriptor<Quote>
         
         switch filterMode {
-            case .byDate:
+            case .daily:
                 let calendar = Calendar.current
                 let startOfDay = calendar.startOfDay(for: filterDate)
                 guard let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) else { return }
@@ -229,7 +257,7 @@ class MyActivitiesPageViewModel: ObservableObject {
                     predicate: predicate,
                     sortBy: [SortDescriptor(\.timeStart, order: .reverse)]
                 )
-            case .byActivity:
+            case .advanced:
                 // No quotes for activity mode (they are fetched as children)
                 descriptor = FetchDescriptor<Quote>(
                     predicate: #Predicate<Quote> { _ in false }
@@ -284,13 +312,16 @@ class MyActivitiesPageViewModel: ObservableObject {
     
     func createActivityInstance(date: Date? = nil) {
         guard let context = modelContext else { return }
-        ActivityInstance.create(in: context, date: date ?? filterDate)
+        let smartDate = (date ?? filterDate).smartCreationTime
+        updateFilterDateIfNeeded(for: smartDate)
+        ActivityInstance.create(in: context, date: smartDate)
         fetchDailyData()
     }
     
     func createParentAndChildActivity(date: Date? = nil) {
         guard let context = modelContext else { return }
         let smartDate = (date ?? filterDate).smartCreationTime
+        updateFilterDateIfNeeded(for: smartDate)
         
         let parentInstance = ActivityInstance.create(in: context, date: smartDate)
         
@@ -303,31 +334,43 @@ class MyActivitiesPageViewModel: ObservableObject {
     
     func createTransaction() {
         guard let context = modelContext else { return }
-        Transaction.create(in: context, date: filterDate)
+        let smartDate = filterDate.smartCreationTime
+        updateFilterDateIfNeeded(for: smartDate)
+        Transaction.create(in: context, date: smartDate)
         fetchDailyData()
     }
     
     func createLifeEvent() {
         guard let context = modelContext else { return }
-        LifeEvent.create(in: context, date: filterDate)
+        let smartDate = filterDate.smartCreationTime
+        updateFilterDateIfNeeded(for: smartDate)
+        LifeEvent.create(in: context, date: smartDate)
         fetchDailyData()
     }
     
     func createQuote() {
         guard let context = modelContext else { return }
-        Quote.create(in: context, date: filterDate)
+        let smartDate = filterDate.smartCreationTime
+        updateFilterDateIfNeeded(for: smartDate)
+        Quote.create(in: context, date: smartDate)
         fetchDailyData()
     }
     
     func createTrip(parent: ActivityInstance) {
         guard let context = modelContext else { return }
         Trip.create(in: context, parent: parent, filterDate: filterDate)
+        if parent.childrenDisplayMode == .none {
+            parent.childrenDisplayMode = .ongoing
+        }
         fetchDailyData()
     }
     
     func createInteraction(parent: ActivityInstance) {
         guard let context = modelContext else { return }
         Interaction.create(in: context, parent: parent)
+        if parent.childrenDisplayMode == .none {
+            parent.childrenDisplayMode = .ongoing
+        }
         fetchDailyData()
     }
     
@@ -342,6 +385,9 @@ class MyActivitiesPageViewModel: ObservableObject {
             }
             trip.markAsModified()
             try context.save()
+            Task { @MainActor in
+                await TripLiveActivityService.shared.syncWithOngoingTrip(in: context)
+            }
         } catch {
             print("Failed to end trip: \(error)")
         }
@@ -387,6 +433,13 @@ class MyActivitiesPageViewModel: ObservableObject {
         } else {
             // Return noon on the selected filter date
             return calendar.date(bySettingHour: 12, minute: 0, second: 0, of: filterDate) ?? filterDate
+        }
+    }
+    
+    private func updateFilterDateIfNeeded(for smartDate: Date) {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(smartDate) && !calendar.isDateInToday(filterDate) {
+            filterDate = .now
         }
     }
     
@@ -442,6 +495,10 @@ class MyActivitiesPageViewModel: ObservableObject {
                 }
             case .quote(let childID):
                 if let child = context.model(for: childID) as? Quote {
+                    move(child)
+                }
+            case .transaction(let childID):
+                if let child = context.model(for: childID) as? Transaction {
                     move(child)
                 }
         }

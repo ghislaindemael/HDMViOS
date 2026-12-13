@@ -10,11 +10,11 @@ import SwiftData
 import SwiftUI
 
 @Model
-final class Activity: Identifiable, Hashable, SyncableModel, EditableModel, Capable, CachableObject {
+final class Activity: Identifiable, Hashable, CatalogueModel, Capable {
     
-    var rid: Int?
+    @Attribute(.unique) var rid: Int?
     var name: String
-    var slug: String
+    @Attribute(.unique) var slug: String
     var parentRid: Int?
     var parent: Activity? {
         didSet {
@@ -24,13 +24,15 @@ final class Activity: Identifiable, Hashable, SyncableModel, EditableModel, Capa
     @Relationship(deleteRule: .nullify, inverse: \Activity.parent)
     var children: [Activity] = []
     
-    @Relationship(deleteRule: .cascade, inverse: \DataActivityOptionMapping.activity)
-    var optionMappings: [DataActivityOptionMapping] = []
+    @Relationship(deleteRule: .cascade, inverse: \DataLogOptionMapping.activity)
+    var optionMappings: [DataLogOptionMapping] = []
     
     var icon: String?
     var allowedCapabilities: [ActivityCapability] = []
     var requiredCapabilities: [ActivityCapability] = []
     var disallowedCapabilities: [ActivityCapability] = []
+    var allowedPlaceRids: [Int] = []
+    var allowedPlaceTypeRids: [Int] = []
     var selectable: Bool = true
     var cache: Bool = true
     var archived: Bool = false
@@ -49,6 +51,8 @@ final class Activity: Identifiable, Hashable, SyncableModel, EditableModel, Capa
         allowedCapabilities: [ActivityCapability] = [],
         requiredCapabilities: [ActivityCapability] = [],
         disallowedCapabilities: [ActivityCapability] = [],
+        allowedPlaceRids: [Int] = [],
+        allowedPlaceTypeRids: [Int] = [],
         cache: Bool = true,
         archived: Bool = false,
         syncStatus: SyncStatus = .unsynced
@@ -61,6 +65,8 @@ final class Activity: Identifiable, Hashable, SyncableModel, EditableModel, Capa
         self.allowedCapabilities = allowedCapabilities
         self.requiredCapabilities = requiredCapabilities
         self.disallowedCapabilities = disallowedCapabilities
+        self.allowedPlaceRids = allowedPlaceRids
+        self.allowedPlaceTypeRids = allowedPlaceTypeRids
         self.cache = cache
         self.archived = archived
         self.syncStatus = syncStatus
@@ -71,6 +77,8 @@ final class Activity: Identifiable, Hashable, SyncableModel, EditableModel, Capa
         case allowedCapabilities = "allowed_capabilities"
         case requiredCapabilities = "required_capabilities"
         case disallowedCapabilities = "disallowed_capabilities"
+        case allowedPlaceRids = "allowed_place_ids"
+        case allowedPlaceTypeRids = "allowed_place_type_ids"
     }
     
     convenience init(fromDto dto: ActivityDTO) {
@@ -87,6 +95,8 @@ final class Activity: Identifiable, Hashable, SyncableModel, EditableModel, Capa
         self.allowedCapabilities = dto.allowed_capabilities?.compactMap { ActivityCapability(rawValue: $0) } ?? []
         self.requiredCapabilities = dto.required_capabilities?.compactMap { ActivityCapability(rawValue: $0) } ?? []
         self.disallowedCapabilities = dto.disallowed_capabilities?.compactMap { ActivityCapability(rawValue: $0) } ?? []
+        self.allowedPlaceRids = dto.allowed_place_ids ?? []
+        self.allowedPlaceTypeRids = dto.allowed_place_type_ids ?? []
     }
     
     // MARK: - Activity Tree
@@ -111,7 +121,21 @@ final class Activity: Identifiable, Hashable, SyncableModel, EditableModel, Capa
         self.allowedCapabilities = dto.allowed_capabilities?.compactMap { ActivityCapability(rawValue: $0) } ?? []
         self.requiredCapabilities = dto.required_capabilities?.compactMap { ActivityCapability(rawValue: $0) } ?? []
         self.disallowedCapabilities = dto.disallowed_capabilities?.compactMap { ActivityCapability(rawValue: $0) } ?? []
-        
+        self.allowedPlaceRids = dto.allowed_place_ids ?? []
+        self.allowedPlaceTypeRids = dto.allowed_place_type_ids ?? []
+    }
+    
+    func allowsPlace(_ place: Place) -> Bool {
+        if allowedPlaceRids.isEmpty && allowedPlaceTypeRids.isEmpty {
+            return true
+        }
+        if let pRid = place.rid, allowedPlaceRids.contains(pRid) {
+            return true
+        }
+        if !place.allPlaceTypeRids.isDisjoint(with: allowedPlaceTypeRids) {
+            return true
+        }
+        return false
     }
         
     func isValid() -> Bool {
@@ -158,6 +182,8 @@ struct ActivityDTO: Codable, Identifiable {
     let allowed_capabilities: [String]?
     let required_capabilities: [String]?
     let disallowed_capabilities: [String]?
+    let allowed_place_ids: [Int]?
+    let allowed_place_type_ids: [Int]?
     let selectable: Bool
     let archived: Bool
     
@@ -171,6 +197,8 @@ struct ActivityPayload: Codable, InitializableWithModel {
     let allowed_capabilities: [String]
     let required_capabilities: [String]
     let disallowed_capabilities: [String]
+    let allowed_place_ids: [Int]?
+    let allowed_place_type_ids: [Int]?
     let selectable: Bool
     let archived: Bool
     
@@ -186,6 +214,8 @@ struct ActivityPayload: Codable, InitializableWithModel {
         self.allowed_capabilities = activity.allowedCapabilities.map { $0.rawValue }
         self.required_capabilities = activity.requiredCapabilities.map { $0.rawValue }
         self.disallowed_capabilities = activity.disallowedCapabilities.map { $0.rawValue }
+        self.allowed_place_ids = activity.allowedPlaceRids.isEmpty ? nil : activity.allowedPlaceRids
+        self.allowed_place_type_ids = activity.allowedPlaceTypeRids.isEmpty ? nil : activity.allowedPlaceTypeRids
         self.selectable = activity.selectable
         self.archived = activity.archived
     }
@@ -205,6 +235,8 @@ struct ActivityEditor: CachableModel, EditorProtocol, Capable {
     var allowedCapabilities: [ActivityCapability] = []
     var requiredCapabilities: [ActivityCapability] = []
     var disallowedCapabilities: [ActivityCapability] = []
+    var allowedPlaceRids: [Int] = []
+    var allowedPlaceTypeRids: [Int] = []
     var selectable: Bool = true
     var cache: Bool = true
     var archived: Bool = false
@@ -220,6 +252,8 @@ struct ActivityEditor: CachableModel, EditorProtocol, Capable {
         self.allowedCapabilities = activity.allowedCapabilities
         self.requiredCapabilities = activity.requiredCapabilities
         self.disallowedCapabilities = activity.disallowedCapabilities
+        self.allowedPlaceRids = activity.allowedPlaceRids
+        self.allowedPlaceTypeRids = activity.allowedPlaceTypeRids
         self.selectable = activity.selectable
         self.cache = activity.cache
         self.archived = activity.archived
@@ -234,6 +268,8 @@ struct ActivityEditor: CachableModel, EditorProtocol, Capable {
         activity.allowedCapabilities = self.allowedCapabilities
         activity.requiredCapabilities = self.requiredCapabilities
         activity.disallowedCapabilities = self.disallowedCapabilities
+        activity.allowedPlaceRids = self.allowedPlaceRids
+        activity.allowedPlaceTypeRids = self.allowedPlaceTypeRids
         activity.selectable = self.selectable
         activity.cache = self.cache
         activity.archived = self.archived

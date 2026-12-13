@@ -76,10 +76,42 @@ struct ActivityDetailSheet: View {
                     .animation(.default, value: viewModel.editor.allowedCapabilities)
                 }
 
-                Section("Usage") {
-                    Toggle("Selectable", isOn: $viewModel.editor.selectable)
-                    Toggle("Cached", isOn: $viewModel.editor.cache)
-                    Toggle("Archived", isOn: $viewModel.editor.archived)
+                UsageSectionView(
+                    isCached: $viewModel.editor.cache,
+                    isArchived: $viewModel.editor.archived,
+                    isSelectable: $viewModel.editor.selectable
+                )
+                
+                if !viewModel.editor.isDisallowed(.link_place) {
+                    Section("Place Restrictions") {
+                        NavigationLink {
+                            MultiPlaceSelectorView(
+                                selectedRids: $viewModel.editor.allowedPlaceRids,
+                                title: "Allowed Places"
+                            )
+                        } label: {
+                            HStack {
+                                Text("Allowed Specific Places")
+                                Spacer()
+                                Text("\(viewModel.editor.allowedPlaceRids.count) selected")
+                                    .foregroundStyle(viewModel.editor.allowedPlaceRids.isEmpty ? .secondary : .primary)
+                            }
+                        }
+                        
+                        NavigationLink {
+                            MultiPlaceTypeSelectorView(
+                                selectedRids: $viewModel.editor.allowedPlaceTypeRids,
+                                title: "Allowed Place Types"
+                            )
+                        } label: {
+                            HStack {
+                                Text("Allowed Place Types")
+                                Spacer()
+                                Text("\(viewModel.editor.allowedPlaceTypeRids.count) selected")
+                                    .foregroundStyle(viewModel.editor.allowedPlaceTypeRids.isEmpty ? .secondary : .primary)
+                            }
+                        }
+                    }
                 }
                 
                 if viewModel.editor.parent != nil || viewModel.editor.parentRid != nil {
@@ -132,7 +164,7 @@ struct ActivityDetailSheet: View {
                                 let mapping = sortedMappings[index]
                                 if let rid = mapping.rid {
                                     Task {
-                                        _ = try? await DataActivityOptionMappingService().delete(rid: rid)
+                                        _ = try? await DataLogOptionMappingService().delete(rid: rid)
                                     }
                                 }
                                 modelContext.delete(mapping)
@@ -142,7 +174,10 @@ struct ActivityDetailSheet: View {
                     }
                     
                     Button("Add Option") {
-                        isShowingOptionSelector = true
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        DispatchQueue.main.async {
+                            isShowingOptionSelector = true
+                        }
                     }
                 }
                 
@@ -154,8 +189,8 @@ struct ActivityDetailSheet: View {
                 viewModel.onDone()
             }
             .sheet(isPresented: $isShowingOptionSelector) {
-                DataActivityOptionSelectorView { selectedOption in
-                    let newMapping = DataActivityOptionMapping(
+                DataLogOptionSelectorView { selectedOption in
+                    let newMapping = DataLogOptionMapping(
                         activityRid: viewModel.model.rid ?? 0,
                         optionSlug: selectedOption.slug,
                         priority: viewModel.model.optionMappings.count,

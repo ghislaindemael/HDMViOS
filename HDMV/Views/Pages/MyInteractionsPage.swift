@@ -42,16 +42,10 @@ struct MyInteractionsPage: View {
                     syncAction: { await viewModel.uploadLocalChanges() },
                     onAdd: { viewModel.createInteraction() },
                     leadingOptions: {
-                    Section("Advanced") {
-                        Button(action: {
-                            print("Create Grouped Interaction - Coming Soon")
-                        }) {
-                            Label("Grouped Interaction", systemImage: "person.3.fill")
-                        }
-                        .disabled(true)
+                    
                     }
-                }
                 )
+                .onChange(of: viewModel.filterMode) { viewModel.fetchInteractions() }
                 .onChange(of: viewModel.filterDate) {
                     viewModel.fetchInteractions()
                     appNavigator.selectedDate = viewModel.filterDate
@@ -71,15 +65,23 @@ struct MyInteractionsPage: View {
     
     private var mainListView: some View {
         VStack(spacing: 12) {
-            DatePicker("Select Date", selection: $viewModel.filterDate, displayedComponents: .date)
-                .datePickerStyle(.compact)
-                .padding(.horizontal)
+            GenericFilterControlView(
+                filterMode: $viewModel.filterMode,
+                filterDate: $viewModel.filterDate,
+                filterStartDate: $viewModel.filterStartDate,
+                filterEndDate: $viewModel.filterEndDate,
+                advancedFilterLabel: "Person"
+            ) {
+                PersonSelectorView(selectedPerson: $viewModel.filterPerson)
+            }
             
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach(viewModel.interactions) { interaction in
                         InteractionRowView(
                             interaction: interaction,
+                            selectedDate: viewModel.filterMode == .daily ? viewModel.filterDate : interaction.timeStart,
+                            showParentBadge: true,
                             onEnd: {
                                 viewModel.endInteraction(interaction: interaction)
                             }
@@ -91,6 +93,7 @@ struct MyInteractionsPage: View {
                 }
                 .padding(.horizontal)
             }
+            .id(viewModel.scrollResetID)
         }
         
     }

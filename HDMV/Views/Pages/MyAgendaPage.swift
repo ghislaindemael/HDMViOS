@@ -40,11 +40,11 @@ struct MyAgendaPage: View {
                 .logPageToolbar(
                     refreshAction: { await viewModel.refreshFromServer() },
                     syncAction: { await viewModel.uploadLocalChanges() },
-                    onAdd: { viewModel.createLifeEvent() },
+                    onAdd: { viewModel.createAgendaEntry() },
                     trailingOptions: {
                         Section("Create New") {
-                            Button(action: { viewModel.createAgendaEntry() }) {
-                                Label("Agenda Entry", systemImage: "book.pages")
+                            Button(action: { viewModel.createLifeEvent() }) {
+                                Label("Life Event", systemImage: "flag.fill")
                             }
                             Button(action: { viewModel.createQuote() }) {
                                 Label("Quote", systemImage: "quote.bubble")
@@ -73,8 +73,7 @@ struct MyAgendaPage: View {
     
     private var mainListView: some View {
         VStack(spacing: 12) {
-            DatePicker("Select Date", selection: $viewModel.filterDate, displayedComponents: .date)
-                .datePickerStyle(.compact)
+            LockedDatePickerView(selection: $viewModel.filterDate)
                 .padding(.horizontal)
             
             if let entry = viewModel.agendaEntry {
@@ -92,21 +91,27 @@ struct MyAgendaPage: View {
                         case .lifeEvent(let event):
                             LifeEventRowView(
                                 event: event,
-                                selectedDate: viewModel.filterDate
+                                selectedDate: viewModel.filterDate,
+                                showParentBadge: true
                             )
                             .onTapGesture {
                                 eventToEdit = event
                             }
                         case .quote(let quote):
-                            QuoteRowView(quote: quote)
-                                .onTapGesture {
-                                    quoteToEdit = quote
-                                }
+                            QuoteRowView(
+                                quote: quote,
+                                selectedDate: viewModel.filterDate,
+                                showParentBadge: true
+                            )
+                            .onTapGesture {
+                                quoteToEdit = quote
+                            }
                         }
                     }
                 }
                 .padding(.horizontal)
             }
+            .id(viewModel.scrollResetID)
         }
         
     }

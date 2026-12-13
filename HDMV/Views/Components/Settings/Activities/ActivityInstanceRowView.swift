@@ -50,31 +50,21 @@ struct ActivityInstanceRowView: View {
                     IconView(
                         iconString: overridingOption?.icon ?? instance.activity?.icon ?? "questionmark.circle",
                         size: 30,
-                        tint: instance.activity == nil ? .red : .primary,
+                        tint: (instance.activity == nil || instance.activity?.isTodo == true) ? .red : .primary,
                     )
                     
                     VStack(alignment: .leading) {
                         Text(overridingOption?.label ?? instance.activity?.name ?? "Unassigned")
                             .font(.headline)
                             .fontWeight(.semibold)
-                            .foregroundStyle(instance.activity != nil ? Color.primary : Color.red)
-                        HStack(spacing: 4) {
-                            if let startDateString = displayDateIfNeeded(for: instance.timeStart, comparedTo: selectedDate) {
-                                Text("\(startDateString) ")
-                            }
-                            Text(instance.timeStart, style: .time)
-                            
-                            Image(systemName: "arrow.right")
-                            
-                            if let timeEnd = instance.timeEnd {
-                                if let endDateString = displayDateIfNeeded(for: timeEnd, comparedTo: selectedDate) {
-                                    Text("\(endDateString) ")
-                                }
-                                Text(timeEnd, style: .time)
-                            } else {
-                                Text("—").foregroundStyle(.secondary)
-                            }
-                        }
+                            .foregroundStyle((instance.activity == nil || instance.activity?.isTodo == true) ? Color.red : Color.primary)
+                        DateRangeDisplayView(
+                            startDate: instance.timeStart,
+                            endDate: instance.timeEnd,
+                            selectedDate: selectedDate,
+                            startTimeZone: instance.resolvedStartTimeZone(in: modelContext),
+                            endTimeZone: instance.resolvedEndTimeZone(in: modelContext)
+                        )
                         .font(.subheadline)
                         
         
@@ -136,12 +126,7 @@ struct ActivityInstanceRowView: View {
             mediaContentText
             linkedPlaceView
             
-            if instance.fitFilePath != nil {
-                Label("Vaulted", systemImage: "archivebox.fill")
-                    .padding(8)
-                    .background(Color.green.opacity(0.2), in: Capsule())
-                    .foregroundColor(.green)
-            }
+            LinkedFilesPillView(instance: instance)
             
             LifeContextsDisplayView(contextRids: instance.contextRids)
             
@@ -155,33 +140,12 @@ struct ActivityInstanceRowView: View {
         
         VStack(alignment: .leading, spacing: 4) {
             layoutView
-            missingRequiredOptionsWarnings
-        }
-    }
-    
-    @ViewBuilder
-    private var missingRequiredOptionsWarnings: some View {
-        let missing = instance.activity?.optionMappings.filter { mapping in
-            !mapping.isDeleted && mapping.required && (instance.decodedActivityDetails?.options?[mapping.optionSlug] == nil || instance.decodedActivityDetails?.options?[mapping.optionSlug]?.isEmpty == true)
-        } ?? []
-        
-        if !missing.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(missing, id: \.id) { mapping in
-                    MissingDetailWarningView(
-                        message: "Missing \(mapping.option?.name ?? mapping.optionSlug)",
-                        iconName: "exclamationmark.triangle.fill",
-                        isRequired: true
-                    )
-                }
-            }
-            .padding(.top, 4)
         }
     }
 
     @ViewBuilder
     private var mealContentText: some View {
-        let foodDetails = instance.decodedActivityDetails?.food
+        let foodDetails = instance.decodedLogDetails?.food
         let hasFood = foodDetails != nil
         let mustLog = instance.activity?.must(.log_food) == true
         let canLogBackfill = settings.appMode == .backfill && instance.activity?.can(.log_food) == true
@@ -201,7 +165,7 @@ struct ActivityInstanceRowView: View {
     
     @ViewBuilder
     private var mediaContentText: some View {
-        let mediaList = instance.decodedActivityDetails?.media
+        let mediaList = instance.decodedLogDetails?.media
         let hasMedia = mediaList?.isEmpty == false
         let mustLog = instance.activity?.must(.log_media) == true
         let canLogBackfill = settings.appMode == .backfill && instance.activity?.can(.log_media) == true
@@ -225,8 +189,10 @@ struct ActivityInstanceRowView: View {
     
     @ViewBuilder
     private var linkedPlaceView: some View {
-        let placeId = instance.decodedActivityDetails?.place?.placeId
+        let placeDetails = instance.decodedLogDetails?.place
+        let placeId = placeDetails?.placeId
         let hasPlace = placeId != nil
+        let hasOneTimePlace = placeDetails?.isOneTimePlace == true
         let mustLink = instance.activity?.must(.link_place) == true
         let canLinkBackfill = settings.appMode == .backfill && instance.activity?.can(.link_place) == true
         
@@ -241,6 +207,28 @@ struct ActivityInstanceRowView: View {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Color.secondaryBackground)
             )
+        } else if hasOneTimePlace, let customName = placeDetails?.customName {
+            HStack(spacing: 6) {
+                Image(systemName: "mappin.and.ellipse")
+                    .foregroundStyle(.orange)
+                    .font(.caption)
+                Text(customName)
+                    .font(.subheadline)
+                    .lineLimit(1)
+                Spacer()
+                Text("One-time")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.secondary.opacity(0.15)))
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.secondaryBackground)
+            )
         } else if mustLink || canLinkBackfill {
             MissingDetailWarningView(
                 message: "Place not linked.",
@@ -248,16 +236,6 @@ struct ActivityInstanceRowView: View {
                 isRequired: mustLink
             )
         }
-    }
-    
-    private func displayDateIfNeeded(for date: Date, comparedTo selectedDate: Date) -> String? {
-        let calendar = Calendar.current
-        if !calendar.isDate(date, inSameDayAs: selectedDate) {
-            let formatter = DateFormatter()
-            formatter.dateFormat = "dd/MM"
-            return formatter.string(from: date)
-        }
-        return nil
     }
     
 }

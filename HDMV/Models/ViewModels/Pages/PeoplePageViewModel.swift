@@ -47,6 +47,14 @@ class PeoplePageViewModel: BasePageViewModel {
         }
     }
     
+    func fetchArchivedFromServer() async {
+        await executeFetchArchived(refreshAction: refreshFromServer)
+    }
+    
+    func purgeArchivedFromCache() {
+        executePurgeArchived(type: Person.self, context: modelContext, fetchAction: fetchFromCache)
+    }
+    
     func uploadLocalChanges() async {
         isLoading = true
         defer { isLoading = false }
@@ -66,19 +74,24 @@ class PeoplePageViewModel: BasePageViewModel {
 
     
     func createPerson() {
-        guard let context = modelContext else { return }
-        let newPerson = Person(
-            slug: "unset",
-            name: "Unset",
-            familyName: "Unset",
-            syncStatus: .unsynced)
-        context.insert(newPerson)
-        do {
-            try context.save()
-        } catch {
-            print("Failed to create Person: \(error)")
+        let sortDescriptors: [SortDescriptor<Person>] = [
+            SortDescriptor(\.familyName),
+            SortDescriptor(\.name)
+        ]
+        if let updated = super.createPlaceholderIfNeeded(
+            factory: {
+                Person(
+                    slug: "!unset",
+                    name: "Unset",
+                    familyName: "Unset",
+                    cache: true,
+                    syncStatus: .unsynced
+                )
+            },
+            sortDescriptors: sortDescriptors
+        ) {
+            self.people = updated
         }
-        
     }
     
     

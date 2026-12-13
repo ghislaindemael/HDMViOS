@@ -18,6 +18,7 @@ struct PathDetailSheet: View {
     let path: Path
     
     @State private var isShowingGpxFileImporter = false
+    @State private var isShowingTrackMap = false
     
     init(path: Path, modelContext: ModelContext) {
         self.path = path
@@ -30,26 +31,64 @@ struct PathDetailSheet: View {
                 Section("Basics") {
                     TextField("Name", text: $viewModel.editor.name)
                     TextField("Details", text: $viewModel.editor.details.orEmpty())
+                    Toggle("Bidirectional (A ↔ B)", isOn: $viewModel.editor.isBidirectional)
                 }
-                Section("Start place"){
-                    PlaceSelectorView(selectedPlace: Binding(
-                        get: { viewModel.editor.placeStart },
-                        set: { viewModel.editor.placeStart = $0 }
-                    ))
-                }
-                Section("End place"){
-                    PlaceSelectorView(selectedPlace: Binding(
-                        get: { viewModel.editor.placeEnd},
-                        set: { viewModel.editor.placeEnd = $0 }
-                    ))
+                Section("Endpoints") {
+                    NavigationLink {
+                        MultiPlaceSelectorView(
+                            selectedRids: $viewModel.editor.placeStartRids,
+                            title: "Start Places"
+                        )
+                    } label: {
+                        HStack {
+                            Text("Start Places")
+                            Spacer()
+                            Text("\(viewModel.editor.placeStartRids.count) selected")
+                                .foregroundStyle(viewModel.editor.placeStartRids.isEmpty ? .secondary : .primary)
+                        }
+                    }
+                    
+                    NavigationLink {
+                        MultiPlaceSelectorView(
+                            selectedRids: $viewModel.editor.placeEndRids,
+                            title: "End Places"
+                        )
+                    } label: {
+                        HStack {
+                            Text("End Places")
+                            Spacer()
+                            Text("\(viewModel.editor.placeEndRids.count) selected")
+                                .foregroundStyle(viewModel.editor.placeEndRids.isEmpty ? .secondary : .primary)
+                        }
+                    }
                 }
                 pathSection
                 
-            
-                Section("Usage") {
-                    Toggle("Cached", isOn: $viewModel.editor.cache)
-                    Toggle("Archived", isOn: $viewModel.editor.archived)
+                Section("Restrictions") {
+                    NavigationLink {
+                        MultiVehicleSelectorView(selectedRids: $viewModel.editor.allowedVehicleRids)
+                    } label: {
+                        HStack {
+                            Text("Allowed Specific Vehicles")
+                            Spacer()
+                            Text("\(viewModel.editor.allowedVehicleRids.count) selected")
+                                .foregroundStyle(viewModel.editor.allowedVehicleRids.isEmpty ? .secondary : .primary)
+                        }
+                    }
+                    
+                    NavigationLink {
+                        MultiVehicleTypeSelectorView(selectedSlugs: $viewModel.editor.allowedVehicleTypeSlugs)
+                    } label: {
+                        HStack {
+                            Text("Allowed Generic Types")
+                            Spacer()
+                            Text("\(viewModel.editor.allowedVehicleTypeSlugs.count) selected")
+                                .foregroundStyle(viewModel.editor.allowedVehicleTypeSlugs.isEmpty ? .secondary : .primary)
+                        }
+                    }
                 }
+            
+                UsageSectionView(isCached: $viewModel.editor.cache, isArchived: $viewModel.editor.archived)
                 
             }
             .navigationTitle("Edit Path")
@@ -59,9 +98,18 @@ struct PathDetailSheet: View {
             }
             .fileImporter(
                 isPresented: $isShowingGpxFileImporter,
-                allowedContentTypes: [.gpx],
+                allowedContentTypes: [.gpx, .fit],
                 onCompletion: viewModel.handleFileImport
             )
+            .sheet(isPresented: $isShowingTrackMap) {
+                if let track = viewModel.editor.geojson_track {
+                    TrackMapView(
+                        track: track,
+                        title: viewModel.editor.name.isEmpty ? "Path Track" : viewModel.editor.name,
+                        strokeColor: .orange
+                    )
+                }
+            }
             .alert("Error", isPresented: .constant(viewModel.errorMessage != nil), actions: {
                 Button("OK") { viewModel.errorMessage = nil }
             }, message: {
@@ -83,8 +131,15 @@ struct PathDetailSheet: View {
             Text("Elevation Loss (D-): \(viewModel.editor.metrics.elevationLoss, specifier: "%.1f") m")
             Text("GeoJSON track points: \(viewModel.editor.geojson_track?.coordinates.count ?? 0)")
             
+            if viewModel.editor.geojson_track != nil {
+                Button(action: { isShowingTrackMap = true }) {
+                    Label("View GPS Track", systemImage: "map")
+                        .foregroundStyle(.blue)
+                }
+            }
+            
             Button(action: { isShowingGpxFileImporter = true }) {
-                Label("Import GPX", systemImage: "square.and.arrow.up.circle.fill")
+                Label("Import GPX / FIT", systemImage: "square.and.arrow.up.circle.fill")
             }
         }
     }
