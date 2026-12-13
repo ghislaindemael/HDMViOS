@@ -273,14 +273,28 @@ struct InteractionEditor: EditorProtocol, LinkedParent {
 }
 
 extension Interaction {
+    static func fetchTodoPerson(in context: ModelContext) -> Person? {
+        let todoSlug = "todo"
+        let predicate = #Predicate<Person> { $0.slug == todoSlug }
+        let descriptor = FetchDescriptor<Person>(predicate: predicate)
+        if let exact = try? context.fetch(descriptor).first {
+            return exact
+        }
+        return (try? context.fetch(FetchDescriptor<Person>()))?.first {
+            $0.slug.lowercased() == "todo" || $0.name.lowercased() == "todo"
+        }
+    }
+    
     @discardableResult
     static func create(in context: ModelContext, date: Date) -> Interaction {
         let smartDate = date.smartCreationTime
         let isOngoing = abs(smartDate.timeIntervalSinceNow) < 60
+        let defaultPersons = fetchTodoPerson(in: context).map { [$0] } ?? []
         
         let newInteraction = Interaction(
             timeStart: smartDate,
-            timeEnd: isOngoing ? nil : smartDate.addingTimeInterval(3600)
+            timeEnd: isOngoing ? nil : smartDate.addingTimeInterval(3600),
+            persons: defaultPersons
         )
         
         context.insert(newInteraction)
@@ -292,7 +306,12 @@ extension Interaction {
     static func create(in context: ModelContext, parent: ActivityInstance) -> Interaction {
         // Inherits parent's intelligent dates logic if applicable, or uses parent's start
         let smartDate = parent.timeStart
-        let newInteraction = Interaction(timeStart: smartDate, parentInstance: parent)
+        let defaultPersons = fetchTodoPerson(in: context).map { [$0] } ?? []
+        let newInteraction = Interaction(
+            timeStart: smartDate,
+            parentInstance: parent,
+            persons: defaultPersons
+        )
         context.insert(newInteraction)
         try? context.save()
         return newInteraction

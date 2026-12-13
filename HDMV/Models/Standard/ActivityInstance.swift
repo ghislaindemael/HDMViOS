@@ -333,6 +333,16 @@ struct ActivityInstanceEditor: TimeTrackable, EditorProtocol, LinkedParent {
 }
 
 extension ActivityInstance {
+    static func fetchTodoActivity(in context: ModelContext) -> Activity? {
+        let todoSlug = "todo"
+        let predicate = #Predicate<Activity> { $0.slug == todoSlug }
+        let descriptor = FetchDescriptor<Activity>(predicate: predicate)
+        if let exact = try? context.fetch(descriptor).first {
+            return exact
+        }
+        return (try? context.fetch(FetchDescriptor<Activity>()))?.first { $0.isTodo }
+    }
+    
     @discardableResult
     static func create(in context: ModelContext, date: Date) -> ActivityInstance {
         let smartDate = date.smartCreationTime
@@ -341,6 +351,10 @@ extension ActivityInstance {
         let newInstance = ActivityInstance(timeStart: smartDate)
         if !isOngoing {
             newInstance.timeEnd = smartDate.addingTimeInterval(3600) // 1 hour later
+        }
+        if let todoActivity = fetchTodoActivity(in: context) {
+            newInstance.activity = todoActivity
+            newInstance.activityRid = todoActivity.rid
         }
         
         context.insert(newInstance)
@@ -379,6 +393,10 @@ extension ActivityInstance {
         var newInstance = ActivityInstance(timeStart: childStart)
         newInstance.timeEnd = childEnd
         newInstance.setParent(parent)
+        if let todoActivity = fetchTodoActivity(in: context) {
+            newInstance.activity = todoActivity
+            newInstance.activityRid = todoActivity.rid
+        }
         context.insert(newInstance)
         try? context.save()
         return newInstance

@@ -424,6 +424,10 @@ struct GPXImportSheet: View {
                         timeEnd: data.timeEnd,
                         linkedFilePaths: vaultPath.map { [$0] } ?? []
                     )
+                    if let todoActivity = ActivityInstance.fetchTodoActivity(in: modelContext) {
+                        newActivity.activity = todoActivity
+                        newActivity.activityRid = todoActivity.rid
+                    }
                     modelContext.insert(newActivity)
 
                 case .existingActivity:
