@@ -66,7 +66,7 @@ struct HDMVApp: App {
                         .onAppear {
                             AutoPushService.shared.configure(modelContainer: HDMVApp.sharedModelContainer)
                             Task {
-                                await AutoPushService.shared.triggerAutoPush(reason: "app launch")
+                                await AutoPushService.shared.triggerAutoRefresh(reason: "app launch", force: true)
                             }
                         }
                         .onOpenURL { url in
@@ -93,10 +93,10 @@ struct HDMVApp: App {
                 }
             } else if newPhase == .active {
                 Task {
+                    await AutoPushService.shared.triggerAutoRefresh(reason: "active")
                     await TripLiveActivityService.shared.syncWithOngoingTrip(
                         in: HDMVApp.sharedModelContainer.mainContext
                     )
-                    await AutoPushService.shared.triggerAutoPush(reason: "active")
                 }
             }
         }
