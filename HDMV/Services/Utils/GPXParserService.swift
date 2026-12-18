@@ -16,8 +16,16 @@ class GPXParserService {
     
     /// Parses a GPX file and returns distance/elevation metrics, GeoJSON coordinates, and timestamps.
     func parse(url: URL) -> ParsedGPXData? {
-        guard let gpx = GPXParser(withURL: url)?.parsedData() else {
-            print("❌ CoreGPX failed to parse the file at \(url.path)")
+        guard let data = try? Data(contentsOf: url) else {
+            print("❌ GPXParserService: Could not read file at \(url.path(percentEncoded: false))")
+            return nil
+        }
+        return parse(data: data)
+    }
+
+    func parse(data: Data) -> ParsedGPXData? {
+        guard let gpx = GPXParser(withData: data).parsedData() else {
+            print("❌ CoreGPX failed to parse GPX data.")
             return nil
         }
         

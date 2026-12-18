@@ -72,12 +72,16 @@ struct HDMVApp: App {
                         .onOpenURL { url in
                             vaultService.handleIncomingURL(url)
                         }
-                        .sheet(isPresented: $vaultService.isShowingVaultLinker) {
+                        .sheet(isPresented: $vaultService.isShowingVaultLinker, onDismiss: {
+                            vaultService.cleanupFile(ifNoSheetPresented: true)
+                        }) {
                             if let fileURL = vaultService.incomingFileURL {
                                 VaultLinkerSheet(fileURL: fileURL)
                             }
                         }
-                        .sheet(isPresented: $vaultService.isShowingGPXImporter) {
+                        .sheet(isPresented: $vaultService.isShowingGPXImporter, onDismiss: {
+                            vaultService.cleanupFile(ifNoSheetPresented: true)
+                        }) {
                             if let fileURL = vaultService.incomingFileURL {
                                 GPXImportSheet(fileURL: fileURL)
                             }

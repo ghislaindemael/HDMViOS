@@ -20,25 +20,62 @@ class VaultImportService: ObservableObject {
     
     private init() {}
     
+    /// Copies an external or Inbox file URL into the app's temporary directory under a
+    /// normalized ASCII filename so accented or percent-encoded names never break parsers or paths.
+    static func stageIncomingFile(from url: URL) throws -> URL {
+        let didStartAccessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if didStartAccessing {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        let fileData = try readFileData(from: url)
+
+        let sanitizedName = FilenameSanitizer.sanitizedFilename(for: url)
+        let tempDir = FileManager.default.temporaryDirectory
+        let safeLocalURL = tempDir.appendingPathComponent(sanitizedName)
+
+        if FileManager.default.fileExists(atPath: safeLocalURL.path(percentEncoded: false)) {
+            try FileManager.default.removeItem(at: safeLocalURL)
+        }
+
+        try fileData.write(to: safeLocalURL, options: .atomic)
+        return safeLocalURL
+    }
+
+    private static func readFileData(from url: URL) throws -> Data {
+        var coordinatorError: NSError?
+        var readResult: Result<Data, Error>?
+
+        let coordinator = NSFileCoordinator()
+        coordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinatorError) { coordinatedURL in
+            readResult = Result { try Data(contentsOf: coordinatedURL) }
+        }
+
+        if let readResult {
+            return try readResult.get()
+        }
+
+        // Fall back to direct read if file coordination failed (e.g. local Inbox copy)
+        if let directData = try? Data(contentsOf: url) {
+            return directData
+        }
+
+        throw coordinatorError ?? NSError(
+            domain: "VaultImportService",
+            code: 1,
+            userInfo: [NSLocalizedDescriptionKey: "Could not read incoming file."]
+        )
+    }
+
     /// Handles the incoming file URL from the iOS Share Sheet
     func handleIncomingURL(_ url: URL) {
-        guard url.startAccessingSecurityScopedResource() else {
-            print("VaultImportService: Permission denied to access external file.")
-            return
-        }
-        
-        defer { url.stopAccessingSecurityScopedResource() }
-        
-        let tempDir = FileManager.default.temporaryDirectory
-        let safeLocalURL = tempDir.appendingPathComponent(url.lastPathComponent)
-        
+        self.isShowingVaultLinker = false
+        self.isShowingGPXImporter = false
+
         do {
-            if FileManager.default.fileExists(atPath: safeLocalURL.path) {
-                try FileManager.default.removeItem(at: safeLocalURL)
-            }
-            
-            try FileManager.default.copyItem(at: url, to: safeLocalURL)
-            
+            let safeLocalURL = try Self.stageIncomingFile(from: url)
             self.incomingFileURL = safeLocalURL
             
             let fileExtension = safeLocalURL.pathExtension.lowercased()
@@ -59,12 +96,15 @@ class VaultImportService: ObservableObject {
             }
             
         } catch {
-            print("VaultImportService: Failed to copy incoming file: \(error.localizedDescription)")
+            print("VaultImportService: Failed to stage incoming file: \(error.localizedDescription)")
         }
     }
     
     /// Call this when you're done uploading to clean up local storage
-    func cleanupFile() {
+    func cleanupFile(ifNoSheetPresented: Bool = false) {
+        if ifNoSheetPresented && (isShowingVaultLinker || isShowingGPXImporter) {
+            return
+        }
         if let url = incomingFileURL {
             try? FileManager.default.removeItem(at: url)
         }

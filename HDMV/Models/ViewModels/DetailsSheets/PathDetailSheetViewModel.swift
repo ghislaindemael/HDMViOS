@@ -41,28 +41,15 @@ class PathDetailSheetViewModel: BaseDetailSheetViewModel<Path, PathEditor>{
             
             switch result {
                 case .success(let url):
-                    let shouldStopAccessing = url.startAccessingSecurityScopedResource()
-                    defer {
-                        if shouldStopAccessing {
-                            url.stopAccessingSecurityScopedResource()
-                        }
-                    }
-                    
-                    guard FileManager.default.isReadableFile(atPath: url.path) else {
-                        errorMessage = "The selected file is not readable. Please check the file and try again."
-                        return
-                    }
-                    
-                    let destURL = FileManager.default.temporaryDirectory.appendingPathComponent(url.lastPathComponent)
-                    
+                    let destURL: URL
                     do {
-                        if FileManager.default.fileExists(atPath: destURL.path) {
-                            try FileManager.default.removeItem(at: destURL)
-                        }
-                        try FileManager.default.copyItem(at: url, to: destURL)
+                        destURL = try VaultImportService.stageIncomingFile(from: url)
                     } catch {
                         errorMessage = "Could not copy the file into the app. Please try again. Error: \(error.localizedDescription)"
                         return
+                    }
+                    defer {
+                        try? FileManager.default.removeItem(at: destURL)
                     }
                     
                     let isFit = destURL.pathExtension.lowercased() == "fit"
