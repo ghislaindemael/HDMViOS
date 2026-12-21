@@ -87,6 +87,16 @@ struct TripDetailSheet: View {
                         }
                     }
                     
+                    TextField("Other people (not in DB)...", text: Binding(
+                        get: { viewModel.editor.decodedLogDetails?.peopleNotes ?? "" },
+                        set: { newValue in
+                            var ld = viewModel.editor.decodedLogDetails ?? LogDetails()
+                            ld.peopleNotes = newValue.isEmpty ? nil : newValue
+                            viewModel.editor.decodedLogDetails = ld
+                        }
+                    ), axis: .vertical)
+                    .lineLimit(1...3)
+                    
                     LifeContextSelectorLink(selectedContexts: $viewModel.editor.contextRids)
                 }
                 

@@ -17,12 +17,12 @@ extension Quote: DebugViewable {
             NamedStringDisplayView(name: "Author", value: authorString)
             NamedStringDisplayView(name: "Context", value: context)
             
-            Text("Person RID: \(personRid?.description ?? "nil")")
+            Text("Person RIDs: \(personRids.map { String($0) }.joined(separator: ", "))")
             Text("Parent Interaction RID: \(parentInteractionRid?.description ?? "nil")")
             Text("Parent Instance RID: \(parentInstanceRid?.description ?? "nil")")
             Text("Parent Trip RID: \(parentTripRid?.description ?? "nil")")
             
-            Text("Has Media Details: \(mediaDetailsData != nil ? "Yes" : "No")")
+            Text("Has Log Details: \(log_details != nil ? "Yes" : "No")")
             
             NamedStringDisplayView(name: "SyncStatus", value: syncStatusRaw)
         }
