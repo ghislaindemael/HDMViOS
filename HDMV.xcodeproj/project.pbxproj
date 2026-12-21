@@ -17,6 +17,7 @@
 		158A5A992DF749F000D003C2 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 158A5A982DF749F000D003C2 /* Supabase */; };
 		158A5A9C2DF74A7400D003C2 /* KeychainAccess in Frameworks */ = {isa = PBXBuildFile; productRef = 158A5A9B2DF74A7400D003C2 /* KeychainAccess */; };
 		A100000C0000000000000001 /* HDMVWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000040000000000000001 /* HDMVWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C100000C0000000000000001 /* HDMVShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C10000040000000000000001 /* HDMVShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B10000030000000000000001 /* HDMVCore in Frameworks */ = {isa = PBXBuildFile; productRef = B10000020000000000000001 /* HDMVCore */; };
 /* End PBXBuildFile section */
 
@@ -28,6 +29,13 @@
 			remoteGlobalIDString = A10000050000000000000001;
 			remoteInfo = HDMVWidgets;
 		};
+		C100000E0000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 15635EAA2DF62DA900DE97E5 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C10000050000000000000001;
+			remoteInfo = HDMVShareExtension;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -38,6 +46,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				A100000C0000000000000001 /* HDMVWidgets.appex in Embed Foundation Extensions */,
+				C100000C0000000000000001 /* HDMVShareExtension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -48,6 +57,7 @@
 		15635EB22DF62DA900DE97E5 /* HDMV.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HDMV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		158A5AB02DF7554D00D003C2 /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
 		A10000040000000000000001 /* HDMVWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HDMVWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10000040000000000000001 /* HDMVShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HDMVShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -66,6 +76,14 @@
 				Info.plist,
 			);
 			target = A10000050000000000000001 /* HDMVWidgets */;
+		};
+		C10000030000000000000001 /* Exceptions for "HDMVShareExtension" folder in "HDMVShareExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				HDMVShareExtension.entitlements,
+				Info.plist,
+			);
+			target = C10000050000000000000001 /* HDMVShareExtension */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -89,6 +107,14 @@
 				A10000030000000000000001 /* Exceptions for "HDMVWidgets" folder in "HDMVWidgets" target */,
 			);
 			path = HDMVWidgets;
+			sourceTree = "<group>";
+		};
+		C10000020000000000000001 /* HDMVShareExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C10000030000000000000001 /* Exceptions for "HDMVShareExtension" folder in "HDMVShareExtension" target */,
+			);
+			path = HDMVShareExtension;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -118,6 +144,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000070000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -127,6 +160,7 @@
 				158A5AB02DF7554D00D003C2 /* .gitignore */,
 				15635EB42DF62DA900DE97E5 /* HDMV */,
 				A10000020000000000000001 /* HDMVWidgets */,
+				C10000020000000000000001 /* HDMVShareExtension */,
 				A10000010000000000000001 /* SharedLiveActivity */,
 				158A5A972DF749F000D003C2 /* Frameworks */,
 				15635EB32DF62DA900DE97E5 /* Products */,
@@ -138,6 +172,7 @@
 			children = (
 				15635EB22DF62DA900DE97E5 /* HDMV.app */,
 				A10000040000000000000001 /* HDMVWidgets.appex */,
+				C10000040000000000000001 /* HDMVShareExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -165,6 +200,7 @@
 			);
 			dependencies = (
 				A100000F0000000000000001 /* PBXTargetDependency */,
+				C100000F0000000000000001 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				15635EB42DF62DA900DE97E5 /* HDMV */,
@@ -208,6 +244,26 @@
 			productReference = A10000040000000000000001 /* HDMVWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		C10000050000000000000001 /* HDMVShareExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000090000000000000001 /* Build configuration list for PBXNativeTarget "HDMVShareExtension" */;
+			buildPhases = (
+				C10000060000000000000001 /* Sources */,
+				C10000070000000000000001 /* Frameworks */,
+				C10000080000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C10000020000000000000001 /* HDMVShareExtension */,
+			);
+			name = HDMVShareExtension;
+			productName = HDMVShareExtension;
+			productReference = C10000040000000000000001 /* HDMVShareExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -222,6 +278,9 @@
 						CreatedOnToolsVersion = 16.3;
 					};
 					A10000050000000000000001 = {
+						CreatedOnToolsVersion = 16.3;
+					};
+					C10000050000000000000001 = {
 						CreatedOnToolsVersion = 16.3;
 					};
 				};
@@ -249,6 +308,7 @@
 			targets = (
 				15635EB12DF62DA900DE97E5 /* HDMV */,
 				A10000050000000000000001 /* HDMVWidgets */,
+				C10000050000000000000001 /* HDMVShareExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -262,6 +322,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A10000080000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10000080000000000000001 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -285,6 +352,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000060000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -292,6 +366,11 @@
 			isa = PBXTargetDependency;
 			target = A10000050000000000000001 /* HDMVWidgets */;
 			targetProxy = A100000E0000000000000001 /* PBXContainerItemProxy */;
+		};
+		C100000F0000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C10000050000000000000001 /* HDMVShareExtension */;
+			targetProxy = C100000E0000000000000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -553,6 +632,62 @@
 			};
 			name = Release;
 		};
+		C100000A0000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = HDMVShareExtension/HDMVShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 979NXT9479;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = HDMVShareExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = HDMV;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = name.demael.HDMV.HDMVShareExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C100000B0000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = HDMVShareExtension/HDMVShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 979NXT9479;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = HDMVShareExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = HDMV;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = name.demael.HDMV.HDMVShareExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -579,6 +714,15 @@
 			buildConfigurations = (
 				A100000A0000000000000001 /* Debug */,
 				A100000B0000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000090000000000000001 /* Build configuration list for PBXNativeTarget "HDMVShareExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C100000A0000000000000001 /* Debug */,
+				C100000B0000000000000001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

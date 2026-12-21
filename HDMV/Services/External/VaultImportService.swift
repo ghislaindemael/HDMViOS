@@ -13,6 +13,8 @@ import SwiftUI
 class VaultImportService: ObservableObject {
     
     static let shared = VaultImportService()
+    static let appGroupIdentifier = "group.name.demael.HDMV"
+    static let sharedImportsFolder = "SharedImports"
     
     @Published var incomingFileURL: URL?
     @Published var isShowingVaultLinker: Bool = false
@@ -69,13 +71,39 @@ class VaultImportService: ObservableObject {
         )
     }
 
-    /// Handles the incoming file URL from the iOS Share Sheet
+    /// Handles an incoming file URL from "Open in HDMV" or a `hdmv://import?file=...` handoff from HDMVShareExtension.
     func handleIncomingURL(_ url: URL) {
         self.isShowingVaultLinker = false
         self.isShowingGPXImporter = false
 
+        var sourceURL = url
+        var shouldRemoveSourceAfterStaging = false
+
+        if url.scheme?.lowercased() == "hdmv" {
+            guard url.host?.lowercased() == "import",
+                  let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                  let rawName = components.queryItems?.first(where: { $0.name == "file" })?.value,
+                  !rawName.isEmpty,
+                  let containerURL = FileManager.default.containerURL(
+                    forSecurityApplicationGroupIdentifier: Self.appGroupIdentifier
+                  )
+            else {
+                print("VaultImportService: Invalid hdmv:// import URL or App Group unavailable -> \(url.absoluteString)")
+                return
+            }
+
+            let safeComponent = (rawName as NSString).lastPathComponent
+            sourceURL = containerURL
+                .appendingPathComponent(Self.sharedImportsFolder, isDirectory: true)
+                .appendingPathComponent(safeComponent)
+            shouldRemoveSourceAfterStaging = true
+        }
+
         do {
-            let safeLocalURL = try Self.stageIncomingFile(from: url)
+            let safeLocalURL = try Self.stageIncomingFile(from: sourceURL)
+            if shouldRemoveSourceAfterStaging {
+                try? FileManager.default.removeItem(at: sourceURL)
+            }
             self.incomingFileURL = safeLocalURL
             
             let fileExtension = safeLocalURL.pathExtension.lowercased()
@@ -92,7 +120,8 @@ class VaultImportService: ObservableObject {
                 self.isShowingGPXImporter = true
                 print("VaultImportService: Successfully routed .gpx file to GPX Importer.")
             } else {
-                print("VaultImportService: Unsupported file extension -> \(fileExtension)")
+                self.isShowingVaultLinker = true
+                print("VaultImportService: Routed .\(fileExtension) file to Vault Linker.")
             }
             
         } catch {
