@@ -44,16 +44,25 @@ struct QuoteRowView: View {
                         .fill(Color.secondaryBackground)
                 )
             
-            HStack {
-                if let person = quote.person {
-                    Text("🗣️ \(person.name)")
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                } else if let author = quote.authorString {
-                    Text("- \(author)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+            if !quote.persons.isEmpty || (quote.authorString?.isEmpty == false) {
+                HStack(spacing: 4) {
+                    if !quote.persons.isEmpty {
+                        Text("🗣️ \(quote.persons.formattedNames())")
+                            .font(.caption)
+                            .foregroundColor(.blue)
+                    }
+                    if let author = quote.authorString, !author.isEmpty {
+                        Text(quote.persons.isEmpty ? "— \(author)" : "(+ \(author))")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
                 }
+            }
+            
+            if let details = quote.details, !details.isEmpty {
+                Text(details)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
             
             if showParentBadge {
@@ -66,8 +75,13 @@ struct QuoteRowView: View {
             
             LifeContextsDisplayView(contextRids: quote.contextRids)
             
-            if let data = quote.mediaDetailsData, let details = try? JSONDecoder().decode(MediaDetails.self, from: data) {
-                DataMediaItemPillView(itemId: details.itemId, mediaDetails: details)
+            if let mediaList = quote.decodedLogDetails?.media, !mediaList.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(mediaList.indices, id: \.self) { index in
+                        let details = mediaList[index]
+                        DataMediaItemPillView(itemId: details.itemId, mediaDetails: details)
+                    }
+                }
             }
         }
         .padding()

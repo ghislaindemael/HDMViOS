@@ -23,7 +23,8 @@ struct DataMediaItemPillView: View {
         self.progress = progress
         self.mediaDetails = mediaDetails
         
-        if let id = itemId ?? mediaDetails?.itemId {
+        // Resolve catalogue item, or parent category node for one-off media (for icon inheritance)
+        if let id = itemId ?? mediaDetails?.itemId ?? mediaDetails?.parentItemId {
             let filter = #Predicate<DataMediaItem> { $0.rid == id }
             _queriedItems = Query(filter: filter)
         } else {
@@ -34,6 +35,20 @@ struct DataMediaItemPillView: View {
     private var resolvedItem: DataMediaItem? {
         if let item = explicitMediaItem { return item }
         return queriedItems.first
+    }
+    
+    private var isOneOff: Bool {
+        mediaDetails?.isOneOffMedia == true
+    }
+    
+    private var displayTitle: String {
+        if isOneOff, let title = mediaDetails?.customTitle, !title.isEmpty {
+            if let creator = mediaDetails?.customCreator, !creator.isEmpty {
+                return "\(title) (\(creator))"
+            }
+            return title
+        }
+        return resolvedItem?.name ?? "Unknown Item"
     }
     
     private var displayProgress: String? {
@@ -71,11 +86,11 @@ struct DataMediaItemPillView: View {
             if let icon = resolvedItem?.icon {
                 IconView(iconString: icon, size: 14)
             } else {
-                Image(systemName: "tv.fill")
+                Image(systemName: isOneOff ? "doc.text" : "tv.fill")
                     .font(.system(size: 14))
             }
             
-            Text(resolvedItem?.name ?? "Unknown Item")
+            Text(displayTitle)
                 .fontWeight(.semibold)
                 .font(.caption)
             
@@ -89,7 +104,14 @@ struct DataMediaItemPillView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 6)
-                .fill(Color.indigo.opacity(0.15))
+                .fill(isOneOff ? Color.indigo.opacity(0.08) : Color.indigo.opacity(0.15))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(
+                    isOneOff ? Color.indigo.opacity(0.3) : Color.clear,
+                    style: StrokeStyle(lineWidth: 1, dash: [4, 2])
+                )
         )
         .foregroundColor(.indigo)
     }

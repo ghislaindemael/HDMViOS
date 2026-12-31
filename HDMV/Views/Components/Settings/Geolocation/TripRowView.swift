@@ -101,9 +101,24 @@ struct TripRowView: View {
                 )
                 engine.renderAll()
                 
-                if !trip.persons.isEmpty {
-                    Label(trip.persons.formattedNames(), systemImage: trip.persons.count > 1 ? "person.2.fill" : "person.fill")
-                        .font(.headline)
+                let peopleNotes = trip.decodedLogDetails?.peopleNotes
+                let hasPeopleNotes = peopleNotes?.isEmpty == false
+                if !trip.persons.isEmpty || hasPeopleNotes {
+                    HStack(spacing: 4) {
+                        if !trip.persons.isEmpty {
+                            Label(trip.persons.formattedNames(), systemImage: trip.persons.count > 1 ? "person.2.fill" : "person.fill")
+                                .font(.headline)
+                        } else {
+                            Image(systemName: "person.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        if let notes = peopleNotes, !notes.isEmpty {
+                            Text(trip.persons.isEmpty ? notes : "(+ \(notes))")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .italic()
+                        }
+                    }
                 }
                 
                 if let details = trip.details, !details.isEmpty {

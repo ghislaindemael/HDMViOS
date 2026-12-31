@@ -44,9 +44,24 @@ struct InteractionRowView: View {
         VStack(alignment: .leading, spacing: 8) {
             
             HStack {
-                Label(interaction.persons.formattedNames(), systemImage: interaction.persons.count > 1 ? "person.2.fill" : "person.fill")
-                    .font(.headline)
-                    .foregroundStyle((interaction.persons.isEmpty || interaction.persons.contains(where: { $0.isTodo })) ? .red : .primary)
+                let peopleNotes = interaction.decodedLogDetails?.peopleNotes
+                let hasPeopleNotes = peopleNotes?.isEmpty == false
+                HStack(spacing: 4) {
+                    if !interaction.persons.isEmpty || !hasPeopleNotes {
+                        Label(interaction.persons.formattedNames(), systemImage: interaction.persons.count > 1 ? "person.2.fill" : "person.fill")
+                            .font(.headline)
+                            .foregroundStyle((interaction.persons.isEmpty || interaction.persons.contains(where: { $0.isTodo })) ? .red : .primary)
+                    } else {
+                        Image(systemName: "person.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    if let notes = peopleNotes, !notes.isEmpty {
+                        Text(interaction.persons.isEmpty ? notes : "(+ \(notes))")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .italic()
+                    }
+                }
                 Spacer()
                 SyncStatusIndicator(status: interaction.syncStatus)
             }

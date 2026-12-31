@@ -90,9 +90,24 @@ struct ActivityInstanceRowView: View {
             
             optionsPillsView
             
-            if !instance.persons.isEmpty {
-                Label(instance.persons.formattedNames(), systemImage: instance.persons.count > 1 ? "person.2.fill" : "person.fill")
-                    .font(.headline)
+            let peopleNotes = instance.decodedLogDetails?.peopleNotes
+            let hasPeopleNotes = peopleNotes?.isEmpty == false
+            if !instance.persons.isEmpty || hasPeopleNotes {
+                HStack(spacing: 4) {
+                    if !instance.persons.isEmpty {
+                        Label(instance.persons.formattedNames(), systemImage: instance.persons.count > 1 ? "person.2.fill" : "person.fill")
+                            .font(.headline)
+                    } else {
+                        Image(systemName: "person.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    if let notes = peopleNotes, !notes.isEmpty {
+                        Text(instance.persons.isEmpty ? notes : "(+ \(notes))")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .italic()
+                    }
+                }
             }
             
             if let details = instance.details, !details.isEmpty {
@@ -176,7 +191,7 @@ struct ActivityInstanceRowView: View {
                 ForEach(mediaList!.indices, id: \.self) { index in
                     let mediaDetail = mediaList![index]
                     
-                    DataMediaItemPillView(itemId: mediaDetail.itemId, progress: mediaDetail.progress)
+                    DataMediaItemPillView(itemId: mediaDetail.itemId, progress: mediaDetail.progress, mediaDetails: mediaDetail)
                 }
             }
             .padding(.vertical, 4)

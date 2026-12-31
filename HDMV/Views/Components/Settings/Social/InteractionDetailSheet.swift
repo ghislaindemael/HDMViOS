@@ -73,6 +73,16 @@ struct InteractionDetailSheet: View {
                 }
             }
             
+            TextField("Other people (not in DB)...", text: Binding(
+                get: { viewModel.editor.log_details?.peopleNotes ?? "" },
+                set: { newValue in
+                    var ld = viewModel.editor.log_details ?? LogDetails()
+                    ld.peopleNotes = newValue.isEmpty ? nil : newValue
+                    viewModel.editor.log_details = ld
+                }
+            ), axis: .vertical)
+            .lineLimit(1...3)
+            
             LifeContextSelectorLink(selectedContexts: $viewModel.editor.contextRids)
             
             FullTimePicker(
