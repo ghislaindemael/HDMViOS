@@ -65,8 +65,10 @@ struct HDMVApp: App {
                         }
                         .onAppear {
                             AutoPushService.shared.configure(modelContainer: HDMVApp.sharedModelContainer)
+                            WaterNotificationService.shared.configure(modelContainer: HDMVApp.sharedModelContainer)
                             Task {
                                 await AutoPushService.shared.triggerAutoRefresh(reason: "app launch", force: true)
+                                await WaterNotificationService.shared.rescheduleFromStore()
                             }
                         }
                         .onOpenURL { url in
@@ -98,6 +100,7 @@ struct HDMVApp: App {
             } else if newPhase == .active {
                 Task {
                     await AutoPushService.shared.triggerAutoRefresh(reason: "active")
+                    await WaterNotificationService.shared.rescheduleFromStore()
                     await TripLiveActivityService.shared.syncWithOngoingTrip(
                         in: HDMVApp.sharedModelContainer.mainContext
                     )

@@ -37,6 +37,9 @@ struct HomePage: View {
                         .fontWeight(.bold)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal)
+
+                    // MARK: - Water Counter Bar
+                    WaterBarView()
                     
                     // MARK: - Important Tasks Block
                     VStack(alignment: .leading, spacing: 12) {
